@@ -601,6 +601,19 @@ This updated test plan covers recent feature additions including: configurable b
     - expect: The delete returns 200
     - expect: `GET /docs/{id}/<file>` returns 404
 
+#### 4.16. Workspace Editor - Delete Workspace Removes ISOs
+
+**File:** `topomojo/tests/workspace-editor/delete-workspace-removes-isos.spec.ts`
+
+**Steps:**
+  1. Through the API, create a workspace and upload an ISO to it
+    - expect: The workspace's ISO list contains `{id}/<file>`
+    - expect: The admin ISO list contains it too
+    - (skipped when the configured hypervisor doesn't accept ISO uploads)
+  2. Delete the workspace through the API
+    - expect: The delete returns 200
+    - expect: The admin ISO list no longer contains any `{id}/` entry
+
 ### 5. Gamespace Management
 
 **Seed:** `seed.spec.ts`
