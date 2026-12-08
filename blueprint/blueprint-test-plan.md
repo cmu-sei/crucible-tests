@@ -1899,7 +1899,7 @@ The specs' tasks are http GETs of Blueprint's own health endpoint (`healthCheckT
 
 **Seed:** `/mnt/data/crucible-tests/blueprint/tests/seed.setup.ts`
 
-Each spec marks its MSEL deployed in the database (`deployMselForAutomation` in `db-helpers.ts`), with a deployment id, rather than pushing it.
+Each spec marks its MSEL deployed in the database (`deployMselForAutomation` in `db-helpers.ts`), in an Active MSEL run as a completed push leaves it, rather than pushing it.
 
 #### 26.1. Moves, Events with Tasks, and Columns
 

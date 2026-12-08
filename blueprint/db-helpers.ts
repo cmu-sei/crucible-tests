@@ -5,7 +5,7 @@
  * Direct Postgres access for MSEL state that only Blueprint's integration pipeline sets.
  *
  * Since blueprint.api #205 a MSEL's Pushing, Pulling and Deployed statuses, its integration IDs
- * (Player view, Gallery, CITE, Caster), its deployment id and its integration status are server-owned:
+ * (Player view, Gallery, CITE, Caster), its MSEL runs and its integration status are server-owned:
  * a create or edit that moves a MSEL into or out of a pipeline status is a 409, and the
  * integration fields are not on the create or edit requests at all. A real push reaches
  * Deployed, but it cannot hold a MSEL mid-push or in a failed push, and specs that only render
@@ -135,8 +135,6 @@ export interface MselIntegrationState {
   playerViewId?: string | null;
   /** e.g. 'Pushing Integrations' or 'ERROR: ...'; null clears it. */
   integrationStatus?: string | null;
-  /** The push's deployment, which scopes the automation runs; a deployed MSEL needs one to run tasks. */
-  deploymentId?: string | null;
   /** Whether the MSEL's automation is paused, as a facilitator's Pause Automation leaves it. */
   automationPaused?: boolean;
 }
@@ -154,7 +152,6 @@ async function updateMselIntegrationState(
   if (state.status !== undefined) set('status', MSEL_STATUS[state.status]);
   if (state.playerViewId !== undefined) set('player_view_id', state.playerViewId);
   if (state.integrationStatus !== undefined) set('integration_status', state.integrationStatus);
-  if (state.deploymentId !== undefined) set('deployment_id', state.deploymentId);
   if (state.automationPaused !== undefined) set('automation_paused', state.automationPaused);
   if (sets.length === 0) return 0;
 
@@ -181,33 +178,61 @@ export async function setMselIntegrationState(
   }
 }
 
+// MselRunStatus in Blueprint.Api.Data/Enumerations.cs
+const MSEL_RUN_STATUS = {
+  Active: 20,
+  Removed: 40,
+  Cancelled: 60,
+} as const;
+
 /**
  * Put a seeded MSEL back to an ordinary Approved MSEL with no integrations, so deleting it does
- * not queue a pull against a Player view the test created and is cleaning up itself. A MSEL that
- * is already gone is left alone, so this is safe in teardown.
+ * not queue a pull against a Player view the test created and is cleaning up itself. Its open
+ * MSEL run is closed, as Remove Integrations closes it, so its automation belongs to no run. A
+ * MSEL that is already gone is left alone, so this is safe in teardown.
  */
 export async function clearMselIntegrationState(mselId: string): Promise<void> {
   await updateMselIntegrationState(mselId, {
     status: 'Approved',
     playerViewId: null,
     integrationStatus: null,
-    deploymentId: null,
     automationPaused: false,
   });
+  const client = await blueprintDatabase();
+  await client.query(
+    `UPDATE msel_runs SET status = $1, actual_end_time = now()
+       WHERE msel_id = $2 AND status NOT IN ($3, $4)`,
+    [MSEL_RUN_STATUS.Removed, mselId, MSEL_RUN_STATUS.Removed, MSEL_RUN_STATUS.Cancelled]
+  );
 }
 
 /**
- * Mark a seeded MSEL deployed, with a deployment of its own, as a push would, so its automation
- * tasks can run and its Facilitator View offers its actions. No Player view is made, so only
- * tasks that need none (an http task) run. Pair it with `clearMselIntegrationState` before
- * deleting the MSEL. Returns the deployment id.
+ * Mark a seeded MSEL deployed, in an Active MSEL run of its own, as a completed push leaves it, so
+ * its automation tasks can run and its Facilitator View offers its actions: a MSEL's automation
+ * belongs to its Active run. Any run still open is closed first, as a MSEL has one open run at
+ * most. No Player view is made, so only tasks that need none (an http task) run. Pair it with
+ * `clearMselIntegrationState` before deleting the MSEL. Returns the MSEL run's id.
  */
 export async function deployMselForAutomation(
   mselId: string,
   opts: { paused?: boolean } = {}
 ): Promise<string> {
-  const deploymentId = randomUUID();
-  // paused in the same write, so the scheduler never sees it deployed and running
-  await setMselIntegrationState(mselId, { status: 'Deployed', deploymentId, automationPaused: opts.paused ?? false });
-  return deploymentId;
+  const runId = randomUUID();
+  const client = await blueprintDatabase();
+  await client.query(
+    `UPDATE msel_runs SET status = $1, actual_end_time = now()
+       WHERE msel_id = $2 AND status NOT IN ($3, $4)`,
+    [MSEL_RUN_STATUS.Removed, mselId, MSEL_RUN_STATUS.Removed, MSEL_RUN_STATUS.Cancelled]
+  );
+  const inserted = await client.query(
+    `INSERT INTO msel_runs (id, msel_id, status, actual_start_time, date_created, created_by)
+       SELECT $1, id, $2, now(), now(), created_by FROM msels WHERE id = $3`,
+    [runId, MSEL_RUN_STATUS.Active, mselId]
+  );
+  if (inserted.rowCount !== 1) {
+    throw new Error(`deployMselForAutomation: MSEL ${mselId} not found`);
+  }
+  // paused in the same write that deploys it, so the scheduler never sees it deployed and running
+  await setMselIntegrationState(mselId, { status: 'Deployed', automationPaused: opts.paused ?? false });
+  return runId;
 }

@@ -2768,8 +2768,8 @@ export async function createOptionListDataField(
 //
 // Blueprint runs a MSEL's automation tasks itself. Tasks are saved with their scenario event
 // (`PUT /api/scenarioEvents/{id}` with `automationTasks`, which replaces the event's list in
-// order) and cascade-delete with it. A task runs only on a deployed MSEL, which needs a
-// `deploymentId`: seed both with `deployMselForAutomation` in db-helpers.ts.
+// order) and cascade-delete with it. A task runs only on a deployed MSEL, in the MSEL's Active
+// MSEL run (the push that deployed it): seed both with `deployMselForAutomation` in db-helpers.ts.
 //
 // The specs' tasks are http GETs of Blueprint's own health endpoint: they run without a Player
 // view, VM, or mail server, they succeed when `expectedOutput` is "Healthy", and fail with any
