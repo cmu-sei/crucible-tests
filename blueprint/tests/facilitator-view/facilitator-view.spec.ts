@@ -50,6 +50,8 @@ const HIDDEN = 'Hidden Field';
 const FIRST_TASK = 'Check health';
 const CHAINED_TASK = 'Check again';
 const MOVE_TWO_TASK = 'Move two check';
+const GROUP_ONE_TASK = 'Group one check';
+const GROUP_ONE_CHAINED_TASK = 'Group one again';
 
 interface SeededMsel {
   mselId: string;
@@ -69,7 +71,13 @@ const created: string[] = [];
 
 async function seedFacilitatorMsel(
   token: string,
-  opts: { deploy?: boolean; paused?: boolean; firstTask?: Parameters<typeof healthCheckTask>[1] } = {}
+  opts: {
+    deploy?: boolean;
+    paused?: boolean;
+    firstTask?: Parameters<typeof healthCheckTask>[1];
+    /** Give move 1's group 1 (the "without tasks" event) a manual task and one chained on its success. */
+    groupOneTasks?: boolean;
+  } = {}
 ): Promise<SeededMsel> {
   const mselName = tempBlueprintName('TestBP-Facilitator');
   const { id: mselId } = await createMsel(token, { name: mselName, status: 'Approved' });
@@ -110,6 +118,14 @@ async function seedFacilitatorMsel(
   for (const t of await setAutomationTasks(token, third.id, [healthCheckTask(MOVE_TWO_TASK)])) {
     taskIds[t.name] = t.id;
   }
+  if (opts.groupOneTasks) {
+    for (const t of await setAutomationTasks(token, second.id, [
+      healthCheckTask(GROUP_ONE_TASK),
+      healthCheckTask(GROUP_ONE_CHAINED_TASK, { triggerCondition: 'OnSuccess', triggerTask: GROUP_ONE_TASK }),
+    ])) {
+      taskIds[t.name] = t.id;
+    }
+  }
   if (opts.deploy ?? true) await deployMselForAutomation(mselId, { paused: opts.paused });
   return { mselId, mselName, firstEventId: first.id, taskIds, ...notes };
 }
@@ -123,8 +139,23 @@ function eventRow(page: Page, note: string): Locator {
   return page.locator('app-facilitator-view tbody tr').filter({ hasText: note });
 }
 
+/**
+ * Show event rows. The view opens with every move collapsed, so this opens the moves and groups (not the events)
+ * until the rows are there. Groups appear as their moves open and events as their data loads, so it tries again.
+ */
+async function showEvents(page: Page, ...notes: string[]): Promise<void> {
+  const closed = page
+    .locator('app-facilitator-view')
+    .getByRole('button', { name: /^Move \d+( group \d+)?$/, expanded: false });
+  await expect(async () => {
+    while ((await closed.count()) > 0) await closed.first().click();
+    for (const note of notes) await expect(eventRow(page, note)).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 30000 });
+}
+
 /** Open an event's automation panel, and return it. */
 async function openAutomationPanel(page: Page, note: string): Promise<Locator> {
+  await showEvents(page, note);
   const row = eventRow(page, note);
   await row.getByRole('button', { name: /^Event \d+ automation$/ }).click();
   const panel = page.locator('app-facilitator-automation-panel');
@@ -166,6 +197,11 @@ for (const theme of BLUEPRINT_THEMES) {
       await expect(view.getByRole('button', { name: 'Start Move 1' })).toBeVisible();
       await expect(view.getByRole('button', { name: 'Start Move 2' })).toBeVisible();
 
+      // expect: every move starts collapsed, so no group or event shows
+      await expect(view.getByRole('button', { name: 'Move 1', exact: true })).toHaveAttribute('aria-expanded', 'false');
+      await expect(view.getByRole('button', { name: /^Start Group/ })).toHaveCount(0);
+      await expect(eventRow(page, seeded.withTasks)).toHaveCount(0);
+
       // expect: the columns are the system ones, Automation, and the field marked Facilitate only
       const headers = view.locator('thead th');
       await expect(headers.filter({ hasText: 'Automation' })).toHaveCount(1);
@@ -175,15 +211,18 @@ for (const theme of BLUEPRINT_THEMES) {
       // expect: with the toggle on, as it is at first, the event without tasks is hidden
       const toggle = view.getByRole('switch', { name: 'Only events with tasks' });
       await expect(toggle).toBeChecked();
-      await expect(eventRow(page, seeded.withTasks)).toBeVisible();
+      await showEvents(page, seeded.withTasks, seeded.moveTwo);
       await expect(eventRow(page, seeded.withTasks)).toContainText('2 not run');
-      await expect(eventRow(page, seeded.moveTwo)).toBeVisible();
       await expect(eventRow(page, seeded.withoutTasks)).toHaveCount(0);
 
       // expect: turning it off shows every event
       await toggle.click();
       await expect(toggle).not.toBeChecked();
-      await expect(eventRow(page, seeded.withoutTasks)).toBeVisible();
+      await showEvents(page, seeded.withoutTasks);
+
+      // expect: no group offers Start Group. A group 0 never does (Start Move starts it), and the group of the event
+      // without tasks has nothing to do, since the MSEL uses neither CITE nor Gallery.
+      await expect(view.getByRole('button', { name: /^Start Group/ })).toHaveCount(0);
     });
 
     test('A facilitator runs a task, its chain follows, and a task that ran once is not rerun', async ({
@@ -259,7 +298,7 @@ for (const theme of BLUEPRINT_THEMES) {
       // expect: the dialog says what starting the move does, and offers the move's manual task
       const dialog = page.getByRole('dialog', { name: 'Start Move 2' });
       await expect(dialog).toBeVisible();
-      await expect(dialog).toContainText("Make this move the MSEL's current one");
+      await expect(dialog).toContainText("Make this move, at its group 0, the MSEL's current one");
       const task = dialog.getByRole('checkbox', { name: new RegExp(`${MOVE_TWO_TASK}$`) });
       await expect(task).toBeChecked();
       await dialog.getByRole('button', { name: 'Start Move' }).click();
@@ -277,24 +316,40 @@ for (const theme of BLUEPRINT_THEMES) {
       blueprintAuthenticatedPage: page,
     }) => {
       await applyBlueprintTheme(page, theme);
-      seeded = await seedFacilitatorMsel(token);
+      seeded = await seedFacilitatorMsel(token, { groupOneTasks: true });
       const { mselId, taskIds } = seeded;
       await gotoFacilitatorPage(page, mselId);
+      // the "without tasks" event is move 1's group 1, which has tasks in this test
+      await showEvents(page, seeded.withTasks, seeded.withoutTasks);
 
-      await page.getByRole('button', { name: 'Start Group 0' }).first().click();
+      // expect: Start Move 1 starts its group 0, so it offers group 0's manual task and not group 1's
+      await page.getByRole('button', { name: 'Start Move 1' }).click();
+      const moveDialog = page.getByRole('dialog', { name: 'Start Move 1' });
+      await expect(moveDialog).toBeVisible();
+      await expect(moveDialog.getByRole('checkbox', { name: new RegExp(`${FIRST_TASK}$`) })).toBeChecked();
+      await expect(moveDialog.getByRole('checkbox', { name: new RegExp(`${GROUP_ONE_TASK}$`) })).toHaveCount(0);
+      await page.keyboard.press('Escape');
+      await expect(moveDialog).toBeHidden();
+
+      // expect: group 0 has no Start Group of its own; group 1 does
+      await expect(page.getByRole('button', { name: 'Start Group 0' })).toHaveCount(0);
+      await page.getByRole('button', { name: 'Start Group 1' }).click();
 
       // expect: the dialog offers the group's manual task, not the one it triggers
-      const dialog = page.getByRole('dialog', { name: 'Start Move 1 · Group 0' });
+      const dialog = page.getByRole('dialog', { name: 'Start Move 1 · Group 1' });
       await expect(dialog).toBeVisible();
-      await expect(dialog.getByRole('checkbox', { name: new RegExp(`${FIRST_TASK}$`) })).toBeChecked();
-      await expect(dialog.getByRole('checkbox', { name: new RegExp(`${CHAINED_TASK}$`) })).toHaveCount(0);
+      await expect(dialog.getByRole('checkbox', { name: new RegExp(`${GROUP_ONE_TASK}$`) })).toBeChecked();
+      await expect(dialog.getByRole('checkbox', { name: new RegExp(`${GROUP_ONE_CHAINED_TASK}$`) })).toHaveCount(0);
       await dialog.getByRole('button', { name: 'Start Group' }).click();
       await expect(dialog).toBeHidden();
 
-      // expect: move 1 group 0 is current, and the task and the one chained after it ran
-      await expect(page.locator('.facilitator-summary').getByText('Now: Move 1 · Group 0')).toBeVisible({ timeout: 15000 });
-      await expect.poll(() => latestRunStatus(token, mselId, taskIds[FIRST_TASK]), { timeout: 30000 }).toBe('Succeeded');
-      await expect.poll(() => latestRunStatus(token, mselId, taskIds[CHAINED_TASK]), { timeout: 30000 }).toBe('Succeeded');
+      // expect: move 1 group 1 is current, and the task and the one chained after it ran; group 0's and move 2's did not
+      await expect(page.locator('.facilitator-summary').getByText('Now: Move 1 · Group 1')).toBeVisible({ timeout: 15000 });
+      await expect.poll(() => latestRunStatus(token, mselId, taskIds[GROUP_ONE_TASK]), { timeout: 30000 }).toBe('Succeeded');
+      await expect
+        .poll(() => latestRunStatus(token, mselId, taskIds[GROUP_ONE_CHAINED_TASK]), { timeout: 30000 })
+        .toBe('Succeeded');
+      expect(await latestRunStatus(token, mselId, taskIds[FIRST_TASK])).toBeNull();
       expect(await latestRunStatus(token, mselId, taskIds[MOVE_TWO_TASK])).toBeNull();
     });
 
@@ -431,7 +486,7 @@ for (const theme of BLUEPRINT_THEMES) {
 
       const view = page.locator('app-facilitator-view');
       await expect(view.getByText(/This MSEL is not deployed/)).toBeVisible({ timeout: 30000 });
-      await expect(eventRow(page, seeded.withTasks)).toBeVisible();
+      await showEvents(page, seeded.withTasks);
       await expect(view.getByRole('button', { name: /^Start Move/ })).toHaveCount(0);
       await expect(view.getByRole('button', { name: 'Pause Automation' })).toHaveCount(0);
     });
@@ -455,7 +510,7 @@ for (const theme of BLUEPRINT_THEMES) {
       await expect(link).toBeVisible({ timeout: 30000 });
       await link.click();
       await expect(page).toHaveURL(new RegExp(`/facilitate\\?msel=${seeded.mselId}`));
-      await expect(eventRow(page, seeded.withTasks)).toBeVisible({ timeout: 30000 });
+      await showEvents(page, seeded.withTasks);
     });
 
     // Signs in as a MSEL member (one of the worker's pool users) in its own context. The theme switch drives the
@@ -516,7 +571,7 @@ for (const theme of BLUEPRINT_THEMES) {
           // expect: an Editor follows the exercise, but cannot run tasks or start moves
           const editor = await addUserMselRole(token, mselId, nonAdminUser.userId, 'Editor');
           await gotoFacilitatorPage(page, mselId);
-          await expect(eventRow(page, seeded.withTasks)).toBeVisible({ timeout: 30000 });
+          await showEvents(page, seeded.withTasks);
           await expect(page.getByText(/You can follow the exercise here/)).toBeVisible();
           await expect(page.getByRole('button', { name: /^Start Move/ })).toHaveCount(0);
           await expect(page.getByRole('button', { name: 'Pause Automation' })).toHaveCount(0);
@@ -527,7 +582,7 @@ for (const theme of BLUEPRINT_THEMES) {
           // expect: so does an Approver
           const approver = await addUserMselRole(token, mselId, nonAdminUser.userId, 'Approver');
           await page.reload();
-          await expect(eventRow(page, seeded.withTasks)).toBeVisible({ timeout: 30000 });
+          await showEvents(page, seeded.withTasks);
           await expect(page.getByText(/You can follow the exercise here/)).toBeVisible();
           await expect(page.getByRole('button', { name: /^Start Move/ })).toHaveCount(0);
           await expect(page.getByRole('button', { name: 'Pause Automation' })).toHaveCount(0);

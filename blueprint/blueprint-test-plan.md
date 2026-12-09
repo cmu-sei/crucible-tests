@@ -1908,10 +1908,12 @@ Each spec marks its MSEL deployed in the database (`deployMselForAutomation` in 
 **Steps:**
   1. Open /facilitate?msel=<id> for a deployed MSEL with two moves, three events (one without tasks), and a field marked Facilitate
     - expect: 'Not started', 'Start Move 1' and 'Start Move 2'
+    - expect: every move is collapsed, so no group or event is listed
     - expect: the columns include 'Automation' and the Facilitate field, not the other field
-    - expect: 'Only events with tasks' is on, the event without tasks is hidden, and the first event reads '2 not run'
+    - expect: once the moves and groups are opened, 'Only events with tasks' is on, the event without tasks is hidden, and the first event reads '2 not run'
   2. Turn 'Only events with tasks' off
     - expect: every event is listed
+    - expect: no group offers 'Start Group': a group 0 never does (Start Move starts it), and the group of the event without tasks has nothing to do, since the MSEL uses neither CITE nor Gallery
 
 #### 26.2. Run a Task and Its Chain
 
@@ -1942,7 +1944,7 @@ Each spec marks its MSEL deployed in the database (`deployMselForAutomation` in 
 
 **Steps:**
   1. Click 'Start Move 2', keep its manual task checked, and click 'Start Move'
-    - expect: the dialog says it makes the move current and lists the task
+    - expect: the dialog says it makes the move current, at its group 0, and lists the task
     - expect: 'Now: Move 2 · Group 0'; the server's current move is 2; the task ran and move 1's did not
 
 #### 26.4a. Start a Group
@@ -1950,9 +1952,12 @@ Each spec marks its MSEL deployed in the database (`deployMselForAutomation` in 
 **File:** `blueprint/tests/facilitator-view/facilitator-view.spec.ts`
 
 **Steps:**
-  1. Click 'Start Group 0' under move 1, keep its manual task checked, and click 'Start Group'
-    - expect: the dialog 'Start Move 1 · Group 0' offers the manual task and not the task it triggers
-    - expect: 'Now: Move 1 · Group 0'; the task and the one chained after it ran; move 2's did not
+  1. Seed move 1's group 1 with a manual task and one chained on its success; click 'Start Move 1', then close the dialog
+    - expect: the dialog offers group 0's manual task and not group 1's
+  2. Click 'Start Group 1' under move 1, keep its manual task checked, and click 'Start Group'
+    - expect: group 0 has no 'Start Group 0'; Start Move starts it
+    - expect: the dialog 'Start Move 1 · Group 1' offers the manual task and not the task it triggers
+    - expect: 'Now: Move 1 · Group 1'; the task and the one chained after it ran; group 0's and move 2's did not
 
 #### 26.4b. A Pause Holds Tasks Due at Their Event Time
 
