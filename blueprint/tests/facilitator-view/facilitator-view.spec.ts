@@ -5,9 +5,9 @@
 // spec: specs/blueprint-test-plan.md
 //
 // The Facilitator View, /facilitate?msel=<id> (FacilitatorPageComponent wrapping
-// app-facilitator-view), where a facilitator runs a deployed MSEL: it lists every move and group,
-// with the events and their automation tasks under them, and offers Start Move/Group, Run,
-// Cancel, Rerun, and Pause.
+// app-facilitator-view), where a facilitator runs a deployed MSEL: it lists every move, group and
+// event; an event with tasks opens to them and their runs. It offers Start Move/Group until a move or
+// group starts (then it says Current, then Completed), Run, Cancel, Rerun, and Pause.
 //
 // Each test seeds its own MSEL: two moves, a field marked Facilitate and one that is not, and
 // three events: the first (move 1) with two manual tasks chained on success, the second (move 1,
@@ -136,29 +136,29 @@ async function gotoFacilitatorPage(page: Page, mselId: string): Promise<void> {
 
 /** An event row, found by its unique Facilitator Note value. */
 function eventRow(page: Page, note: string): Locator {
-  return page.locator('app-facilitator-view tbody tr').filter({ hasText: note });
+  return page.locator('app-facilitator-view tr.event-row').filter({ hasText: note });
 }
 
-/**
- * Show event rows. The view opens with every move collapsed, so this opens the moves and groups (not the events)
- * until the rows are there. Groups appear as their moves open and events as their data loads, so it tries again.
- */
+/** A move's or group's row, found by its label ("Move 1", "Group 0"); the nth of that label, for a group. */
+function sectionRow(page: Page, kind: 'move' | 'group', label: string, nth = 0): Locator {
+  return page
+    .locator(`app-facilitator-view tr.${kind}-header-row`)
+    .filter({ has: page.getByText(label, { exact: true }) })
+    .nth(nth);
+}
+
+/** Wait for event rows: every move, group and event has a row, which shows once the MSEL's data loads. */
 async function showEvents(page: Page, ...notes: string[]): Promise<void> {
-  const closed = page
-    .locator('app-facilitator-view')
-    .getByRole('button', { name: /^Move \d+( group \d+)?$/, expanded: false });
-  await expect(async () => {
-    while ((await closed.count()) > 0) await closed.first().click();
-    for (const note of notes) await expect(eventRow(page, note)).toBeVisible({ timeout: 1000 });
-  }).toPass({ timeout: 30000 });
+  for (const note of notes) await expect(eventRow(page, note)).toBeVisible({ timeout: 30000 });
 }
 
-/** Open an event's automation panel, and return it. */
+/** Open an event's automation panel, by a click on its row, and return it. */
 async function openAutomationPanel(page: Page, note: string): Promise<Locator> {
   await showEvents(page, note);
   const row = eventRow(page, note);
-  await row.getByRole('button', { name: /^Event \d+ automation$/ }).click();
-  const panel = page.locator('app-facilitator-automation-panel');
+  if ((await row.getAttribute('aria-expanded')) !== 'true') await row.click();
+  await expect(row).toHaveAttribute('aria-expanded', 'true');
+  const panel = row.locator('xpath=following-sibling::tr[1]').locator('app-facilitator-automation-panel');
   await expect(panel).toBeVisible();
   return panel;
 }
@@ -197,32 +197,77 @@ for (const theme of BLUEPRINT_THEMES) {
       await expect(view.getByRole('button', { name: 'Start Move 1' })).toBeVisible();
       await expect(view.getByRole('button', { name: 'Start Move 2' })).toBeVisible();
 
-      // expect: every move starts collapsed, so no group or event shows
-      await expect(view.getByRole('button', { name: 'Move 1', exact: true })).toHaveAttribute('aria-expanded', 'false');
-      await expect(view.getByRole('button', { name: /^Start Group/ })).toHaveCount(0);
-      await expect(eventRow(page, seeded.withTasks)).toHaveCount(0);
+      // expect: every move, group and event has a row, the event without tasks too; group 0 of each move and move 1's
+      // group 1, for the event a minute later
+      await showEvents(page, seeded.withTasks, seeded.withoutTasks, seeded.moveTwo);
+      await expect(view.locator('tr.group-header-row')).toHaveText([/Group 0/, /Group 1/, /Group 0/]);
+      await expect(eventRow(page, seeded.withTasks)).toContainText('2 not run');
+
+      // expect: an event with tasks starts closed, and one without has nothing to open
+      await expect(eventRow(page, seeded.withTasks)).toHaveAttribute('aria-expanded', 'false');
+      await expect(eventRow(page, seeded.withoutTasks)).not.toHaveAttribute('aria-expanded');
+      await expect(view.locator('tr.detail-row')).toHaveCount(0);
 
       // expect: the columns are the system ones, Automation, and the field marked Facilitate only
       const headers = view.locator('thead th');
+      await expect(headers.first()).toHaveText('#');
+      await expect(headers.filter({ hasText: 'Execution Time' })).toHaveCount(1);
       await expect(headers.filter({ hasText: 'Automation' })).toHaveCount(1);
       await expect(headers.filter({ hasText: NOTE })).toHaveCount(1);
       await expect(headers.filter({ hasText: HIDDEN })).toHaveCount(0);
 
-      // expect: with the toggle on, as it is at first, the event without tasks is hidden
+      // expect: "Only events with tasks" is in the search row, which opens from the filter button, and starts off
       const toggle = view.getByRole('switch', { name: 'Only events with tasks' });
-      await expect(toggle).toBeChecked();
-      await showEvents(page, seeded.withTasks, seeded.moveTwo);
-      await expect(eventRow(page, seeded.withTasks)).toContainText('2 not run');
-      await expect(eventRow(page, seeded.withoutTasks)).toHaveCount(0);
-
-      // expect: turning it off shows every event
-      await toggle.click();
+      await expect(toggle).toHaveCount(0);
+      await view.getByRole('button', { name: 'Search Events' }).click();
       await expect(toggle).not.toBeChecked();
-      await showEvents(page, seeded.withoutTasks);
+
+      // expect: turning it on hides the event without tasks, but not its group's row
+      await toggle.click();
+      await expect(eventRow(page, seeded.withoutTasks)).toHaveCount(0);
+      await expect(sectionRow(page, 'group', 'Group 1')).toBeVisible();
+      await expect(eventRow(page, seeded.withTasks)).toBeVisible();
+
+      // expect: closing the search row turns it off, so every event shows again
+      await view.locator('.summary-buttons').getByRole('button', { name: 'Clear Search' }).click();
+      await expect(toggle).toHaveCount(0);
+      await expect(eventRow(page, seeded.withoutTasks)).toBeVisible();
 
       // expect: no group offers Start Group. A group 0 never does (Start Move starts it), and the group of the event
       // without tasks has nothing to do, since the MSEL uses neither CITE nor Gallery.
       await expect(view.getByRole('button', { name: /^Start Group/ })).toHaveCount(0);
+    });
+
+    test('Expand All, Collapse All and a click open and close the events with tasks', async ({
+      blueprintAuthenticatedPage: page,
+    }) => {
+      await applyBlueprintTheme(page, theme);
+      seeded = await seedFacilitatorMsel(token);
+      await gotoFacilitatorPage(page, seeded.mselId);
+      const view = page.locator('app-facilitator-view');
+      const details = view.locator('tr.detail-row');
+      const expandAll = view.getByRole('button', { name: 'Expand All' });
+      const collapseAll = view.getByRole('button', { name: 'Collapse All' });
+      await showEvents(page, seeded.withTasks, seeded.withoutTasks, seeded.moveTwo);
+      await expect(collapseAll).toBeDisabled();
+
+      // expect: Expand All opens the two events with tasks; the one without has nothing to open
+      await expandAll.click();
+      await expect(details).toHaveCount(2);
+      await expect(details.first()).toContainText(FIRST_TASK);
+      await expect(details.last()).toContainText(MOVE_TWO_TASK);
+      await expect(expandAll).toBeDisabled();
+
+      await collapseAll.click();
+      await expect(details).toHaveCount(0);
+
+      // expect: a click on an event's row opens it, Enter closes it again, and a click on one without tasks does nothing
+      await eventRow(page, seeded.withTasks).click();
+      await expect(details).toHaveCount(1);
+      await page.keyboard.press('Enter');
+      await expect(details).toHaveCount(0);
+      await eventRow(page, seeded.withoutTasks).click();
+      await expect(details).toHaveCount(0);
     });
 
     test('A facilitator runs a task, its chain follows, and a task that ran once is not rerun', async ({
@@ -247,14 +292,13 @@ for (const theme of BLUEPRINT_THEMES) {
       const rerun = panel.getByRole('button', { name: `Rerun ${FIRST_TASK}` });
       await expect(rerun).toBeDisabled();
 
-      // expect: the history names the run, how it started, and its output
-      await panel.getByRole('button', { name: `History of ${FIRST_TASK}` }).click();
-      const drawer = page.getByRole('region', { name: new RegExp(`^History of .*${FIRST_TASK}$`) });
-      await expect(drawer).toBeVisible();
-      await expect(drawer).toContainText('Succeeded');
-      await expect(drawer).toContainText('Healthy');
-      await drawer.getByRole('button', { name: 'Close the history' }).click();
-      await expect(drawer).toBeHidden();
+      // expect: the task's run shows in the panel, with its status, how it started, and its output
+      const runRow = panel
+        .locator('tbody tr')
+        .filter({ has: page.getByRole('cell', { name: `1. ${FIRST_TASK}`, exact: true }) });
+      await expect(runRow).toContainText('Succeeded');
+      await expect(runRow).toContainText('Run by hand');
+      await expect(runRow).toContainText('Healthy');
     });
 
     test('A waiting task can be cancelled, and then run again', async ({ blueprintAuthenticatedPage: page }) => {
@@ -283,6 +327,14 @@ for (const theme of BLUEPRINT_THEMES) {
       await expect
         .poll(async () => (await listAutomationRuns(token, mselId, 'Exercise')).filter((r) => r.automationTaskId === taskIds[FIRST_TASK]).length)
         .toBe(2);
+
+      // expect: the panel lists both runs, the waiting rerun first, and only it can be cancelled
+      const firstTaskRows = panel.locator('tbody tr').filter({ hasNotText: CHAINED_TASK }).filter({ hasNotText: 'Not run' });
+      await expect(firstTaskRows).toHaveCount(2, { timeout: 15000 });
+      await expect(firstTaskRows.first()).toContainText('Waiting');
+      await expect(firstTaskRows.last()).toContainText('Cancelled');
+      await expect(panel.getByRole('button', { name: /^Cancel / })).toHaveCount(1);
+      await expect(firstTaskRows.first().getByRole('button', { name: `Cancel ${FIRST_TASK}` })).toBeVisible();
     });
 
     test('Starting a move makes it current and runs the manual tasks chosen', async ({
@@ -305,11 +357,34 @@ for (const theme of BLUEPRINT_THEMES) {
       await expect(dialog).toBeHidden();
 
       // expect: move 2 is current on the page and the server, and its task ran
-      await expect(page.locator('app-facilitator-view').getByText('Now: Move 2 · Group 0')).toBeVisible({ timeout: 15000 });
+      await expect(page.locator('app-facilitator-view').getByText('Now: Move 2 · Group 0 · started ')).toBeVisible({
+        timeout: 15000,
+      });
+      // expect: a move starts once: move 2 says it is current, since when, and move 1 that it is completed
+      await expect(sectionRow(page, 'move', 'Move 2')).toContainText(/Current · started /);
+      await expect(sectionRow(page, 'move', 'Move 1')).toContainText('Completed');
+      await expect(page.getByRole('button', { name: /^Start Move/ })).toHaveCount(0);
       await expect.poll(async () => Number((await getMselExecution(token, mselId)).currentMoveNumber)).toBe(2);
       await expect.poll(() => latestRunStatus(token, mselId, taskIds[MOVE_TWO_TASK]), { timeout: 30000 }).toBe('Succeeded');
       // expect: the move 1 tasks were not run
       expect(await latestRunStatus(token, mselId, taskIds[FIRST_TASK])).toBeNull();
+
+      // expect: the Assessor View's toolbar says where the exercise is, without the task counts
+      await page.goto(`${Services.Blueprint.UI}/assess?msel=${mselId}`, { waitUntil: 'domcontentloaded' });
+      const assessorToolbar = page.locator('app-assessor-view .assessor-toolbar');
+      await expect(assessorToolbar.getByText('Now: Move 2 · Group 0 · started ')).toBeVisible({ timeout: 30000 });
+      await expect(assessorToolbar).not.toContainText('failed');
+
+      // expect: so does the Exercise View's top row, and its move rows say which move is completed and which current
+      await navigateToMselSection(page, mselId, 'Exercise View');
+      const exercise = page.locator('app-msel-view');
+      await expect(exercise.locator('.exercise-toolbar').getByText('Now: Move 2 · Group 0 · started ')).toBeVisible({
+        timeout: 30000,
+      });
+      await expect(exercise.locator('tr.move-start-row').filter({ hasText: 'Start Move 1' })).toContainText('Completed');
+      await expect(exercise.locator('tr.move-start-row').filter({ hasText: 'Start Move 2' })).toContainText(
+        /Current · started /
+      );
     });
 
     test('Starting a group makes it current and runs its manual tasks, and their chain', async ({
@@ -344,7 +419,13 @@ for (const theme of BLUEPRINT_THEMES) {
       await expect(dialog).toBeHidden();
 
       // expect: move 1 group 1 is current, and the task and the one chained after it ran; group 0's and move 2's did not
-      await expect(page.locator('.facilitator-summary').getByText('Now: Move 1 · Group 1')).toBeVisible({ timeout: 15000 });
+      await expect(page.locator('.facilitator-summary').getByText('Now: Move 1 · Group 1 · started ')).toBeVisible({
+        timeout: 15000,
+      });
+      // expect: group 1 says it is current, and group 0 before it completed; Start Group 1 is gone
+      await expect(sectionRow(page, 'group', 'Group 1')).toContainText(/Current · started /);
+      await expect(sectionRow(page, 'group', 'Group 0')).toContainText('Completed');
+      await expect(page.getByRole('button', { name: 'Start Group 1' })).toHaveCount(0);
       await expect.poll(() => latestRunStatus(token, mselId, taskIds[GROUP_ONE_TASK]), { timeout: 30000 }).toBe('Succeeded');
       await expect
         .poll(() => latestRunStatus(token, mselId, taskIds[GROUP_ONE_CHAINED_TASK]), { timeout: 30000 })

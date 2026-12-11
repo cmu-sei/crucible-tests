@@ -91,7 +91,7 @@ async function gotoAssessorPage(page: Page, mselId: string): Promise<void> {
 
 /** An event row, found by its unique Assessor Notes value. */
 function eventRow(page: Page, note: string): Locator {
-  return page.locator('tr[title="Click to expand/collapse"]').filter({ hasText: note });
+  return page.locator('tr.event-row').filter({ hasText: note });
 }
 
 async function observedValue(token: string, eventId: string, mselId: string): Promise<string | null> {
@@ -131,7 +131,7 @@ for (const theme of BLUEPRINT_THEMES) {
       await expect(page.getByText(mselName)).toBeVisible();
       await expect(page.getByText('No data fields are marked as assessor-visible.')).toBeVisible();
       await expect(page.getByText('Access Denied')).toHaveCount(0);
-      await expect(page.locator('tr[title="Click to expand/collapse"]')).toHaveCount(0);
+      await expect(page.locator('tr.event-row')).toHaveCount(0);
     });
 
     test('Events are listed by move and group with only assessor-visible fields', async ({
@@ -141,20 +141,21 @@ for (const theme of BLUEPRINT_THEMES) {
       seeded = await seedAssessorMsel(token);
       await gotoAssessorPage(page, seeded.mselId);
 
-      // expect: the assessor-visible fields are the columns, in display order; the other is not
+      // expect: the # column, then the assessor-visible fields in display order; the other is not shown
       const headers = page.locator('thead tr').last().locator('th');
       await expect(headers.filter({ hasText: NOTES })).toHaveCount(1);
       await expect(headers.filter({ hasText: OBSERVED })).toHaveCount(1);
       await expect(headers.filter({ hasText: HIDDEN })).toHaveCount(0);
-      await expect(headers.nth(2)).toHaveText(NOTES);
-      await expect(headers.nth(3)).toHaveText(OBSERVED);
+      await expect(headers.nth(0)).toHaveText('#');
+      await expect(headers.nth(1)).toHaveText(NOTES);
+      await expect(headers.nth(2)).toHaveText(OBSERVED);
 
       // expect: one move header, a time group per distinct event time, and numbered events
-      const moveHeader = page.locator('tr[title="Click to expand/collapse move"]');
+      const moveHeader = page.locator('tr.move-header-row');
       await expect(moveHeader).toHaveCount(1);
       await expect(moveHeader).toContainText('Move 1');
       await expect(moveHeader).toContainText('Opening move');
-      const groupHeaders = page.locator('tr[title="Click to expand/collapse group"]');
+      const groupHeaders = page.locator('tr.group-header-row');
       await expect(groupHeaders).toHaveText([/Group 0/, /Group 1/]);
 
       const first = eventRow(page, seeded.firstNote);
@@ -167,7 +168,7 @@ for (const theme of BLUEPRINT_THEMES) {
       // expect: rows run move header, group 0, event 1, group 1, event 2
       const bodyRows = page.locator('tbody > tr');
       await expect(bodyRows).toHaveCount(5);
-      await expect(bodyRows.nth(0)).toHaveAttribute('title', 'Click to expand/collapse move');
+      await expect(bodyRows.nth(0)).toHaveClass(/move-header-row/);
       await expect(bodyRows.nth(2)).toContainText(seeded.firstNote);
       await expect(bodyRows.nth(4)).toContainText(seeded.secondNote);
     });
@@ -227,17 +228,17 @@ for (const theme of BLUEPRINT_THEMES) {
       // expect: only the matching event remains, still under its move header
       await expect(eventRow(page, seeded.firstNote)).toHaveCount(0);
       await expect(eventRow(page, seeded.secondNote)).toBeVisible();
-      await expect(page.locator('tr[title="Click to expand/collapse move"]')).toContainText('Move 1');
+      await expect(page.locator('tr.move-header-row')).toContainText('Move 1');
 
       // expect: a value held only in a field hidden from assessors matches nothing
       await search.clear();
       await search.pressSequentially(seeded.hiddenValue);
-      await expect(page.locator('tr[title="Click to expand/collapse"]')).toHaveCount(0);
+      await expect(page.locator('tr.event-row')).toHaveCount(0);
 
       // expect: closing the search row clears the filter. Two buttons are titled "Clear Search":
-      // the field's clear icon only empties the text, while the header's filter-off button closes
+      // the field's clear icon only empties the text, while the toolbar's filter-off button closes
       // the row, and that is the one clicked here.
-      await page.locator('th.expand-col').getByRole('button', { name: 'Clear Search' }).click();
+      await page.locator('.assessor-toolbar').getByRole('button', { name: 'Clear Search' }).click();
       await expect(search).toBeHidden();
       await expect(eventRow(page, seeded.firstNote)).toBeVisible();
       await expect(eventRow(page, seeded.secondNote)).toBeVisible();

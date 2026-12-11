@@ -1591,7 +1591,7 @@ app's layered settings files as served (`settings.json`, deep-merged with
 
 **Steps:**
   1. Open /assess for a MSEL with one move, two assessor-visible fields, one hidden field, two events
-    - expect: Columns are the visible fields in display order; hidden field and its values absent
+    - expect: Columns are '#' then the visible fields in display order; hidden field and its values absent
     - expect: 'Move 1' header with description, 'Group 0' and 'Group 1' headers, events numbered 1 and 2
 
 #### 21.3. Expand and Collapse
@@ -1613,7 +1613,7 @@ app's layered settings files as served (`settings.json`, deep-merged with
     - expect: Only that event remains, under its move
   2. Type a value held only in the hidden field
     - expect: No events
-  3. Clear Search
+  3. Click the toolbar's 'Clear Search' (filter-off) button
     - expect: Search row hidden; all events return
 
 #### 21.5. Tick Assessor Checkbox
@@ -1901,19 +1901,33 @@ The specs' tasks are http GETs of Blueprint's own health endpoint (`healthCheckT
 
 Each spec marks its MSEL deployed in the database (`deployMselForAutomation` in `db-helpers.ts`), in an Active MSEL run as a completed push leaves it, rather than pushing it.
 
-#### 26.1. Moves, Events with Tasks, and Columns
+#### 26.1. Moves, Groups, Events, and Columns
 
 **File:** `blueprint/tests/facilitator-view/facilitator-view.spec.ts`
 
 **Steps:**
   1. Open /facilitate?msel=<id> for a deployed MSEL with two moves, three events (one without tasks), and a field marked Facilitate
     - expect: 'Not started', 'Start Move 1' and 'Start Move 2'
-    - expect: every move is collapsed, so no group or event is listed
-    - expect: the columns include 'Automation' and the Facilitate field, not the other field
-    - expect: once the moves and groups are opened, 'Only events with tasks' is on, the event without tasks is hidden, and the first event reads '2 not run'
-  2. Turn 'Only events with tasks' off
-    - expect: every event is listed
+    - expect: every move, group and event has a row: 'Group 0', 'Group 1' (the event a minute later) and move 2's 'Group 0'; the first event reads '2 not run'
+    - expect: the event with tasks is closed, and the one without has nothing to open; no detail rows
+    - expect: the columns start with '#', and include 'Execution Time', 'Automation' and the Facilitate field, not the other field
+  2. Click 'Search Events'
+    - expect: the search row shows 'Only events with tasks', off; it is not shown before
+  3. Turn 'Only events with tasks' on
+    - expect: the event without tasks is hidden, its group's row is not
+  4. Click the toolbar's 'Clear Search' (filter-off) button
+    - expect: the search row closes, the toggle with it, and every event is listed again
     - expect: no group offers 'Start Group': a group 0 never does (Start Move starts it), and the group of the event without tasks has nothing to do, since the MSEL uses neither CITE nor Gallery
+
+#### 26.1a. Open and Close the Events with Tasks
+
+**File:** `blueprint/tests/facilitator-view/facilitator-view.spec.ts`
+
+**Steps:**
+  1. Click 'Expand All', then 'Collapse All'
+    - expect: the two events with tasks open to their tasks (Expand All disabled), the one without does not; then all close
+  2. Click the first event's row, press Enter, then click the event without tasks
+    - expect: the click opens its tasks, Enter closes them, and the event without tasks opens nothing
 
 #### 26.2. Run a Task and Its Chain
 
@@ -1923,8 +1937,7 @@ Each spec marks its MSEL deployed in the database (`deployMselForAutomation` in 
   1. Open an event's automation panel and click 'Run Check health'
     - expect: the task and the one chained after it succeed; the row reads '2 succeeded'
     - expect: 'Rerun Check health' is disabled, since the task is not repeatable and succeeded
-  2. Open 'History of Check health'
-    - expect: the drawer shows 'Succeeded' and the output; 'Close the history' closes it
+    - expect: the panel's run row shows 'Succeeded', 'Run by hand' and the output
 
 #### 26.3. Cancel a Waiting Task and Run It Again
 
@@ -1937,6 +1950,7 @@ Each spec marks its MSEL deployed in the database (`deployMselForAutomation` in 
     - expect: the run is Cancelled and the chained task does not run
   3. Click 'Rerun Check health'
     - expect: a second exercise run of the task
+    - expect: the panel lists both runs, the waiting rerun first and the cancelled run after it, and only the rerun has 'Cancel'
 
 #### 26.4. Start a Move
 
@@ -1945,7 +1959,11 @@ Each spec marks its MSEL deployed in the database (`deployMselForAutomation` in 
 **Steps:**
   1. Click 'Start Move 2', keep its manual task checked, and click 'Start Move'
     - expect: the dialog says it makes the move current, at its group 0, and lists the task
-    - expect: 'Now: Move 2 · Group 0'; the server's current move is 2; the task ran and move 1's did not
+    - expect: 'Now: Move 2 · Group 0 · started …'; the server's current move is 2; the task ran and move 1's did not
+    - expect: a move starts once: move 2 reads 'Current · started …', move 1 'Completed', and no 'Start Move' button is left
+  2. Open /assess?msel=<id>, then the MSEL's Exercise View tab
+    - expect: the Assessor View's toolbar reads 'Now: Move 2 · Group 0 · started …', with no task counts
+    - expect: the Exercise View's top row reads the same; its 'Start Move 1' row says 'Completed' and its 'Start Move 2' row 'Current · started …'
 
 #### 26.4a. Start a Group
 
@@ -1958,6 +1976,7 @@ Each spec marks its MSEL deployed in the database (`deployMselForAutomation` in 
     - expect: group 0 has no 'Start Group 0'; Start Move starts it
     - expect: the dialog 'Start Move 1 · Group 1' offers the manual task and not the task it triggers
     - expect: 'Now: Move 1 · Group 1'; the task and the one chained after it ran; group 0's and move 2's did not
+    - expect: group 1 reads 'Current · started …', group 0 'Completed', and 'Start Group 1' is gone
 
 #### 26.4b. A Pause Holds Tasks Due at Their Event Time
 
