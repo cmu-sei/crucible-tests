@@ -1972,7 +1972,10 @@ Each spec marks its MSEL deployed in the database (`deployMselForAutomation` in 
 **Steps:**
   1. Seed move 1's group 1 with a manual task and one chained on its success; click 'Start Move 1', then close the dialog
     - expect: the dialog offers group 0's manual task and not group 1's
-  2. Click 'Start Group 1' under move 1, keep its manual task checked, and click 'Start Group'
+    - expect: no group offers 'Start Group' before its move has started
+  2. Click 'Start Move 1' again, uncheck group 0's task, and click 'Start Move'
+    - expect: 'Now: Move 1 · Group 0'
+  3. Click 'Start Group 1' under move 1, keep its manual task checked, and click 'Start Group'
     - expect: group 0 has no 'Start Group 0'; Start Move starts it
     - expect: the dialog 'Start Move 1 · Group 1' offers the manual task and not the task it triggers
     - expect: 'Now: Move 1 · Group 1'; the task and the one chained after it ran; group 0's and move 2's did not

@@ -156,6 +156,8 @@ async function showEvents(page: Page, ...notes: string[]): Promise<void> {
 async function openAutomationPanel(page: Page, note: string): Promise<Locator> {
   await showEvents(page, note);
   const row = eventRow(page, note);
+  // the row only opens once its tasks have loaded, when it gains aria-expanded; a click before that does nothing
+  await expect(row).toHaveAttribute('aria-expanded', /^(true|false)$/);
   if ((await row.getAttribute('aria-expanded')) !== 'true') await row.click();
   await expect(row).toHaveAttribute('aria-expanded', 'true');
   const panel = row.locator('xpath=following-sibling::tr[1]').locator('app-facilitator-automation-panel');
@@ -406,7 +408,20 @@ for (const theme of BLUEPRINT_THEMES) {
       await page.keyboard.press('Escape');
       await expect(moveDialog).toBeHidden();
 
-      // expect: group 0 has no Start Group of its own; group 1 does
+      // expect: no group offers Start Group until its move has started
+      await expect(page.getByRole('button', { name: /^Start Group/ })).toHaveCount(0);
+
+      // start move 1 without its task, which this test checks never runs
+      await page.getByRole('button', { name: 'Start Move 1' }).click();
+      await expect(moveDialog).toBeVisible();
+      await moveDialog.getByRole('checkbox', { name: new RegExp(`${FIRST_TASK}$`) }).uncheck();
+      await moveDialog.getByRole('button', { name: 'Start Move' }).click();
+      await expect(moveDialog).toBeHidden();
+      await expect(page.locator('.facilitator-summary').getByText('Now: Move 1 · Group 0 · started ')).toBeVisible({
+        timeout: 15000,
+      });
+
+      // expect: group 0 has no Start Group of its own; group 1, in the current move, does
       await expect(page.getByRole('button', { name: 'Start Group 0' })).toHaveCount(0);
       await page.getByRole('button', { name: 'Start Group 1' }).click();
 
