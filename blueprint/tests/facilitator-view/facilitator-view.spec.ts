@@ -30,6 +30,7 @@ import {
   latestRunStatus,
   listAutomationRuns,
   getMselExecution,
+  startMselMove,
   addUserMselRole,
   removeUserMselRole,
   createUnit,
@@ -43,7 +44,8 @@ import {
   dashboardCard,
   tempBlueprintName,
 } from '../../test-helpers';
-import { clearMselIntegrationState, deployMselForAutomation } from '../../db-helpers';
+import { randomUUID } from 'node:crypto';
+import { clearMselIntegrationState, deployMselForAutomation, setMselIntegrationState } from '../../db-helpers';
 
 const NOTE = 'Facilitator Note';
 const HIDDEN = 'Hidden Field';
@@ -75,6 +77,8 @@ async function seedFacilitatorMsel(
     deploy?: boolean;
     paused?: boolean;
     firstTask?: Parameters<typeof healthCheckTask>[1];
+    /** Options for the task chained on the first task's success; its trigger stays. */
+    chainedTask?: Parameters<typeof healthCheckTask>[1];
     /** Give move 1's group 1 (the "without tasks" event) a manual task and one chained on its success. */
     groupOneTasks?: boolean;
   } = {}
@@ -91,6 +95,7 @@ async function seedFacilitatorMsel(
     displayOrder: 1,
     onFacilitatorView: true,
     isAssessorVisible: true,
+    onExerciseView: true,
   });
   await createDataField(token, mselId, { name: HIDDEN, dataType: 'String', displayOrder: 2 });
 
@@ -111,7 +116,7 @@ async function seedFacilitatorMsel(
   const taskIds: Record<string, string> = {};
   for (const t of await setAutomationTasks(token, first.id, [
     healthCheckTask(FIRST_TASK, opts.firstTask),
-    healthCheckTask(CHAINED_TASK, { triggerCondition: 'OnSuccess', triggerTask: FIRST_TASK }),
+    healthCheckTask(CHAINED_TASK, { ...opts.chainedTask, triggerCondition: 'OnSuccess', triggerTask: FIRST_TASK }),
   ])) {
     taskIds[t.name] = t.id;
   }
@@ -447,6 +452,128 @@ for (const theme of BLUEPRINT_THEMES) {
         .toBe('Succeeded');
       expect(await latestRunStatus(token, mselId, taskIds[FIRST_TASK])).toBeNull();
       expect(await latestRunStatus(token, mselId, taskIds[MOVE_TWO_TASK])).toBeNull();
+    });
+
+    test('A start Gallery refuses says Failed start, and Retry starts it again', async ({
+      blueprintAuthenticatedPage: page,
+    }) => {
+      await applyBlueprintTheme(page, theme);
+      seeded = await seedFacilitatorMsel(token);
+      const { mselId, taskIds } = seeded;
+      // Gallery has no such exhibit, so it refuses to move it
+      await setMselIntegrationState(mselId, { useGallery: true, galleryExhibitId: randomUUID() });
+      await gotoFacilitatorPage(page, mselId);
+
+      await page.getByRole('button', { name: 'Start Move 1' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Start Move 1' });
+      await expect(dialog).toContainText('Set the Gallery exhibit to move 1, inject 0');
+      await dialog.getByRole('button', { name: 'Start Move' }).click();
+
+      // expect: the dialog stays open to say the move started but Gallery refused, and why
+      await expect(dialog).toContainText('Started, but not everything could be changed', { timeout: 30000 });
+      await expect(dialog).toContainText('The Gallery exhibit could not be moved');
+      await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+      await expect(dialog).toBeHidden();
+
+      // expect: the move is current, and its row says Failed start, with Retry, where Current would be; its group 0
+      // says Failed start too, without a Retry of its own
+      const moveOne = sectionRow(page, 'move', 'Move 1');
+      await expect(moveOne).toContainText('Failed start', { timeout: 15000 });
+      await expect(moveOne).not.toContainText('Current');
+      const retry = moveOne.getByRole('button', { name: 'Retry Start Move 1' });
+      await expect(retry).toBeEnabled();
+      const groupZero = sectionRow(page, 'group', 'Group 0');
+      await expect(groupZero).toContainText('Failed start');
+      await expect(groupZero.getByRole('button', { name: /^Retry/ })).toHaveCount(0);
+      await expect(page.locator('.facilitator-summary').getByText('Now: Move 1 · Group 0 · started ')).toBeVisible();
+      await expect.poll(() => latestRunStatus(token, mselId, taskIds[FIRST_TASK]), { timeout: 30000 }).toBe('Succeeded');
+
+      // Gallery is taken off the MSEL, so the retry has nothing to refuse
+      await setMselIntegrationState(mselId, { useGallery: false, galleryExhibitId: null });
+      const startedAt = (await getMselExecution(token, mselId)).currentGroupStartedAt;
+      await retry.click();
+
+      // expect: the row says Current, the move kept the time it first started, and no task ran again
+      await expect(moveOne).toContainText(/Current · started /, { timeout: 15000 });
+      await expect(moveOne.getByRole('button', { name: /^Retry/ })).toHaveCount(0);
+      await expect(groupZero).not.toContainText('Failed start');
+      expect((await getMselExecution(token, mselId)).currentGroupStartedAt).toBe(startedAt);
+      const runs = await listAutomationRuns(token, mselId, 'Exercise');
+      const starts = runs.filter((r) => r.source === 'GroupStart' && !r.automationTaskId);
+      expect(starts.map((r) => r.status).sort()).toEqual(['Failed', 'Succeeded']);
+      expect(runs.filter((r) => r.automationTaskId === taskIds[FIRST_TASK])).toHaveLength(1);
+    });
+
+    test('A move with only timed tasks says when it started on its own, then Completed', async ({
+      blueprintAuthenticatedPage: page,
+    }) => {
+      await applyBlueprintTheme(page, theme);
+      // Move 1's tasks run at their event time, the MSEL's start, which is now; the delay on the task chained after
+      // the first holds the move between its first task's start and its last task's end for a while.
+      seeded = await seedFacilitatorMsel(token, {
+        paused: true,
+        firstTask: { triggerCondition: 'AtEventTime' },
+        chainedTask: { delaySeconds: 10 },
+      });
+      const { mselId, taskIds } = seeded;
+      await gotoFacilitatorPage(page, mselId);
+      const view = page.locator('app-facilitator-view');
+      await expect(view.getByText('Automation is paused')).toBeVisible({ timeout: 30000 });
+      await showEvents(page, seeded.withTasks, seeded.moveTwo);
+
+      // expect: move 1 offers no Start, since it has nothing to start, and says nothing of its tasks before they run;
+      // move 2, with a manual task, still offers its Start
+      const moveOne = sectionRow(page, 'move', 'Move 1');
+      await expect(view.getByRole('button', { name: 'Start Move 2' })).toBeVisible();
+      await expect(view.getByRole('button', { name: 'Start Move 1' })).toHaveCount(0);
+      await expect(moveOne).not.toContainText('Auto Started');
+
+      await view.getByRole('button', { name: 'Resume Automation' }).click();
+
+      // expect: once its first task runs, the move and its group 0 say when, until the task chained after it has run
+      await expect(moveOne).toContainText(/Auto Started at \d/, { timeout: 30000 });
+      await expect(sectionRow(page, 'group', 'Group 0')).toContainText(/Auto Started at \d/);
+      await expect.poll(() => latestRunStatus(token, mselId, taskIds[CHAINED_TASK]), { timeout: 30000 }).toBe('Succeeded');
+      await expect(moveOne).toContainText('Completed', { timeout: 15000 });
+      await expect(moveOne).not.toContainText('Auto Started');
+      await expect(sectionRow(page, 'group', 'Group 0')).toContainText('Completed');
+
+      // expect: no move was started by hand, so the MSEL has no current move
+      expect((await getMselExecution(token, mselId)).currentMoveNumber ?? null).toBeNull();
+    });
+
+    test('The Exercise View and Assessor View on their own pages follow the exercise live', async ({
+      blueprintAuthenticatedPage: page,
+    }) => {
+      await applyBlueprintTheme(page, theme);
+      seeded = await seedFacilitatorMsel(token);
+      const { mselId, firstEventId } = seeded;
+
+      // expect: the Exercise View at its own URL shows a start and an edit made elsewhere, without a reload
+      await page.goto(`${Services.Blueprint.UI}/msel/${mselId}/view`, { waitUntil: 'domcontentloaded' });
+      const exercise = page.locator('app-msel-view');
+      await expect(exercise.getByText(seeded.withTasks)).toBeVisible({ timeout: 30000 });
+      await expect(exercise.locator('.exercise-toolbar')).not.toContainText('Now: Move');
+      await startMselMove(token, mselId, 1);
+      await expect(exercise.locator('.exercise-toolbar').getByText('Now: Move 1 · Group 0 · started ')).toBeVisible({
+        timeout: 15000,
+      });
+      const edited = `edited-${Date.now()}`;
+      await setScenarioEventFieldValue(token, firstEventId, NOTE, edited);
+      await expect(exercise.getByText(edited)).toBeVisible({ timeout: 15000 });
+      await expect(exercise.getByText(seeded.withTasks)).toHaveCount(0);
+
+      // expect: so does the Assessor View at its own URL
+      await page.goto(`${Services.Blueprint.UI}/assess?msel=${mselId}`, { waitUntil: 'domcontentloaded' });
+      const assessor = page.locator('app-assessor-view');
+      const toolbar = assessor.locator('.assessor-toolbar');
+      await expect(toolbar.getByText('Now: Move 1 · Group 0 · started ')).toBeVisible({ timeout: 30000 });
+      await expect(assessor.getByText(edited)).toBeVisible();
+      await startMselMove(token, mselId, 2);
+      await expect(toolbar.getByText('Now: Move 2 · Group 0 · started ')).toBeVisible({ timeout: 15000 });
+      const again = `again-${Date.now()}`;
+      await setScenarioEventFieldValue(token, firstEventId, NOTE, again);
+      await expect(assessor.getByText(again)).toBeVisible({ timeout: 15000 });
     });
 
     test('A pause holds a task due at its event time, and resuming runs it', async ({

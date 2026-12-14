@@ -2002,6 +2002,41 @@ Each spec marks its MSEL deployed in the database (`deployMselForAutomation` in 
     - expect: it fails; the On failure and On completion tasks succeed; the On success task does not run
     - expect: the event's row reads '1 of 4 failed'
 
+#### 26.4d. A Start Gallery Refuses, and Retry
+
+**File:** `blueprint/tests/facilitator-view/facilitator-view.spec.ts`
+
+**Steps:**
+  1. Give the deployed MSEL a Gallery exhibit Gallery does not have, click 'Start Move 1', and click 'Start Move'
+    - expect: the dialog lists the Gallery change, then stays open with 'Started, but not everything could be changed' and Gallery's refusal; its button reads 'Close'
+  2. Click 'Close'
+    - expect: move 1's row reads 'Failed start', not 'Current', with 'Retry Start Move 1'; its group 0 reads 'Failed start' with no Retry
+    - expect: 'Now: Move 1 · Group 0 · started …', and the move's manual task ran
+  3. Take Gallery off the MSEL and click 'Retry Start Move 1'
+    - expect: move 1 reads 'Current · started …' and its group 0 no longer 'Failed start'
+    - expect: the move keeps the time it first started; the MSEL has two start records, Failed then Succeeded, and the task ran once
+
+#### 26.4e. A Move That Runs on Its Own
+
+**File:** `blueprint/tests/facilitator-view/facilitator-view.spec.ts`
+
+**Steps:**
+  1. Open the Facilitator View of a paused, deployed MSEL whose move 1 has only an At event time task, at the MSEL's start, and a task chained on its success after a 10 second delay
+    - expect: no 'Start Move 1' (its start would do nothing), 'Start Move 2' (it has a manual task), and no 'Auto Started'
+  2. Click 'Resume Automation'
+    - expect: move 1 and its group 0 read 'Auto Started at <time>' once the first task runs
+    - expect: both read 'Completed' once the chained task has run; the MSEL has no current move
+
+#### 26.4f. The Exercise and Assessor Views Follow the Exercise Live
+
+**File:** `blueprint/tests/facilitator-view/facilitator-view.spec.ts`
+
+**Steps:**
+  1. Open /msel/<id>/view, then start move 1 and change an event's value through the API
+    - expect: the top row reads 'Now: Move 1 · Group 0 · started …' and the event shows its new value, without a reload
+  2. Open /assess?msel=<id>, then start move 2 and change the value again through the API
+    - expect: the toolbar reads 'Now: Move 2 · Group 0 · started …' and the event shows its new value, without a reload
+
 #### 26.5. Pause and Resume
 
 **File:** `blueprint/tests/facilitator-view/facilitator-view.spec.ts`

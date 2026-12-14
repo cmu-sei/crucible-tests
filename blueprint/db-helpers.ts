@@ -137,6 +137,10 @@ export interface MselIntegrationState {
   integrationStatus?: string | null;
   /** Whether the MSEL's automation is paused, as a facilitator's Pause Automation leaves it. */
   automationPaused?: boolean;
+  /** Whether a move's or group's start moves the MSEL's Gallery exhibit. */
+  useGallery?: boolean;
+  /** Any GUID: a start then asks Gallery to move an exhibit it does not have, which it refuses. */
+  galleryExhibitId?: string | null;
 }
 
 async function updateMselIntegrationState(
@@ -153,6 +157,8 @@ async function updateMselIntegrationState(
   if (state.playerViewId !== undefined) set('player_view_id', state.playerViewId);
   if (state.integrationStatus !== undefined) set('integration_status', state.integrationStatus);
   if (state.automationPaused !== undefined) set('automation_paused', state.automationPaused);
+  if (state.useGallery !== undefined) set('use_gallery', state.useGallery);
+  if (state.galleryExhibitId !== undefined) set('gallery_exhibit_id', state.galleryExhibitId);
   if (sets.length === 0) return 0;
 
   values.push(mselId);
@@ -197,6 +203,8 @@ export async function clearMselIntegrationState(mselId: string): Promise<void> {
     playerViewId: null,
     integrationStatus: null,
     automationPaused: false,
+    useGallery: false,
+    galleryExhibitId: null,
   });
   const client = await blueprintDatabase();
   await client.query(

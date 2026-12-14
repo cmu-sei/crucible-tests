@@ -2911,3 +2911,23 @@ export async function getMselExecution(token: string, mselId: string): Promise<a
   }
   return r.data;
 }
+
+/**
+ * Start a move of a deployed MSEL, as a facilitator's Start Move does, running the manual tasks given. Returns what
+ * the start did: `succeeded` is false when CITE or Gallery refused their part.
+ */
+export async function startMselMove(
+  token: string,
+  mselId: string,
+  moveNumber: number,
+  runTaskIds: string[] = []
+): Promise<any> {
+  const r = await blueprintCall<any>(token, `/api/msels/${mselId}/execution/moves/${moveNumber}/start`, {
+    method: 'POST',
+    body: { runTaskIds },
+  });
+  if (!r.ok) {
+    throw new Error(`startMselMove(${mselId}, ${moveNumber}) failed (${r.status}): ${r.text}`);
+  }
+  return r.data;
+}
