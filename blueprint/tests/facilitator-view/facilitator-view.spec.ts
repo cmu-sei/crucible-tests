@@ -613,6 +613,54 @@ for (const theme of BLUEPRINT_THEMES) {
       await expect.poll(() => latestRunStatus(token, mselId, taskIds[CHAINED_TASK]), { timeout: 30000 }).toBe('Succeeded');
     });
 
+    test('Resume warns of a task too far past its time, which can be run by hand first', async ({
+      blueprintAuthenticatedPage: page,
+    }) => {
+      await applyBlueprintTheme(page, theme);
+      // The first task was due at the MSEL's start, 310 s ago: longer ago than the 5 minutes (Automation's default
+      // MissedScheduleGraceSeconds) a task due at its event time may start late, so resuming would record it as
+      // skipped. Group 1's task, a minute in, is due 250 s ago, still in time: it runs when the automation resumes.
+      seeded = await seedFacilitatorMsel(token, {
+        paused: true,
+        firstTask: { triggerCondition: 'AtEventTime' },
+        groupOneTasks: true,
+        groupOneTrigger: 'AtEventTime',
+        startedSecondsAgo: 310,
+      });
+      const { mselId, taskIds } = seeded;
+      await gotoFacilitatorPage(page, mselId);
+      const view = page.locator('app-facilitator-view');
+      await expect(view.getByText('Automation is paused')).toBeVisible({ timeout: 30000 });
+      await showEvents(page, seeded.withTasks);
+
+      // 1. Resume: the warning names the task, and not group 1's; Cancel keeps the automation paused
+      await view.getByRole('button', { name: 'Resume Automation' }).click();
+      const warning = page.getByRole('dialog').filter({ hasText: 'Resume Automation' });
+      await expect(warning).toBeVisible();
+      await expect(warning.getByRole('alert')).toContainText(/passed more than .+ ago, so resuming the automation records it as skipped/);
+      await expect(warning.getByRole('listitem')).toHaveText([new RegExp(`^Event \\d+ › 1\\. ${FIRST_TASK}, due at `)]);
+      await warning.getByRole('button', { name: 'Cancel' }).click();
+      await expect(warning).toBeHidden();
+      await expect(view.getByText('Automation is paused')).toBeVisible();
+      expect((await getMselExecution(token, mselId)).automationPaused).toBe(true);
+
+      // 2. Run it by hand while paused, then resume: there is nothing left to warn of
+      const panel = await openAutomationPanel(page, seeded.withTasks);
+      await panel.getByRole('button', { name: `Run ${FIRST_TASK}` }).click();
+      await expect.poll(() => latestRunStatus(token, mselId, taskIds[FIRST_TASK]), { timeout: 30000 }).toBe('Succeeded');
+      await view.getByRole('button', { name: 'Resume Automation' }).click();
+      await expect(view.getByText('Automation is paused')).toHaveCount(0);
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect.poll(async () => (await getMselExecution(token, mselId)).automationPaused).toBe(false);
+
+      // expect: once the scheduler has run group 1's task, it has looked at the first task too, and took the run by
+      // hand as its run at its time: it is not run again, nor recorded as skipped, so the event still says how it went
+      await expect.poll(() => latestRunStatus(token, mselId, taskIds[GROUP_ONE_TASK]), { timeout: 30000 }).toBe('Succeeded');
+      const runs = (await listAutomationRuns(token, mselId, 'Exercise')).filter((r) => r.automationTaskId === taskIds[FIRST_TASK]);
+      expect(runs.map((r) => r.source)).toEqual(['Manual']);
+      await expect(eventRow(page, seeded.withTasks)).toContainText('2 succeeded', { timeout: 15000 });
+    });
+
     test('A task that fails starts the task chained on its failure, not on its success', async ({
       blueprintAuthenticatedPage: page,
     }) => {

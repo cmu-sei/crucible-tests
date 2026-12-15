@@ -2003,6 +2003,20 @@ Each spec marks its MSEL deployed in the database (`deployMselForAutomation` in 
   3. Click 'Resume Automation'
     - expect: the task runs, as a scheduled run, and the task chained after it follows
 
+#### 26.4b1. Resume Warns of Tasks Too Far Past Their Time
+
+**File:** `blueprint/tests/facilitator-view/facilitator-view.spec.ts`
+
+**Steps:**
+  1. Open the Facilitator View of a paused, deployed MSEL that started 310 seconds ago, whose first task runs At event time at its start (past the 5 minute limit) and whose group 1 task, a minute in, also runs At event time (within it)
+  2. Click 'Resume Automation'
+    - expect: a 'Resume Automation' dialog lists only the first task, with when it was due, and says resuming records it as skipped
+  3. Click 'Cancel'
+    - expect: the automation is still paused
+  4. Run the first task by hand, then click 'Resume Automation'
+    - expect: no dialog; the automation resumes
+    - expect: once group 1's task has run, the first task has only the run by hand, and its event reads '2 succeeded'
+
 #### 26.4c. On Failure, On Success and On Completion
 
 **File:** `blueprint/tests/facilitator-view/facilitator-view.spec.ts`
