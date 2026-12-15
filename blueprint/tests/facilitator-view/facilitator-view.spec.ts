@@ -82,10 +82,15 @@ async function seedFacilitatorMsel(
     chainedTask?: Parameters<typeof healthCheckTask>[1];
     /** Give move 1's group 1 (the "without tasks" event) a manual task and one chained on its success. */
     groupOneTasks?: boolean;
+    /** How group 1's first task starts, with groupOneTasks: by hand, or at its event time. */
+    groupOneTrigger?: 'Manual' | 'AtEventTime';
+    /** When the MSEL started, which its events' times count from: now, unless this says how long ago. */
+    startedSecondsAgo?: number;
   } = {}
 ): Promise<SeededMsel> {
   const mselName = tempBlueprintName('TestBP-Facilitator');
-  const { id: mselId } = await createMsel(token, { name: mselName, status: 'Approved' });
+  const startTime = new Date(Date.now() - (opts.startedSecondsAgo ?? 0) * 1000).toISOString();
+  const { id: mselId } = await createMsel(token, { name: mselName, status: 'Approved', startTime });
   created.push(mselId);
   await createMove(token, mselId, { moveNumber: 1, deltaSeconds: 0, description: 'Opening move' });
   await createMove(token, mselId, { moveNumber: 2, deltaSeconds: 3600, description: 'Second move' });
@@ -126,7 +131,7 @@ async function seedFacilitatorMsel(
   }
   if (opts.groupOneTasks) {
     for (const t of await setAutomationTasks(token, second.id, [
-      healthCheckTask(GROUP_ONE_TASK),
+      healthCheckTask(GROUP_ONE_TASK, { triggerCondition: opts.groupOneTrigger ?? 'Manual' }),
       healthCheckTask(GROUP_ONE_CHAINED_TASK, { triggerCondition: 'OnSuccess', triggerTask: GROUP_ONE_TASK }),
     ])) {
       taskIds[t.name] = t.id;
@@ -505,42 +510,46 @@ for (const theme of BLUEPRINT_THEMES) {
       expect(runs.filter((r) => r.automationTaskId === taskIds[FIRST_TASK])).toHaveLength(1);
     });
 
-    test('A move with only timed tasks says when it started on its own, then Completed', async ({
+    test('A MSEL whose groups run on their own moves on to each group as its tasks start', async ({
       blueprintAuthenticatedPage: page,
     }) => {
       await applyBlueprintTheme(page, theme);
-      // Move 1's tasks run at their event time, the MSEL's start, which is now; the delay on the task chained after
-      // the first holds the move between its first task's start and its last task's end for a while.
+      // Move 1's group 0 and group 1 each have a task that runs at its event time, and no manual task, so no one starts
+      // them. The MSEL started 30 s ago, so group 0's time has come and group 1's, a minute in, comes 30 s from now.
       seeded = await seedFacilitatorMsel(token, {
         paused: true,
         firstTask: { triggerCondition: 'AtEventTime' },
-        chainedTask: { delaySeconds: 10 },
+        groupOneTasks: true,
+        groupOneTrigger: 'AtEventTime',
+        startedSecondsAgo: 30,
       });
       const { mselId, taskIds } = seeded;
       await gotoFacilitatorPage(page, mselId);
       const view = page.locator('app-facilitator-view');
       await expect(view.getByText('Automation is paused')).toBeVisible({ timeout: 30000 });
-      await showEvents(page, seeded.withTasks, seeded.moveTwo);
+      await showEvents(page, seeded.withTasks, seeded.withoutTasks, seeded.moveTwo);
 
-      // expect: move 1 offers no Start, since it has nothing to start, and says nothing of its tasks before they run;
-      // move 2, with a manual task, still offers its Start
-      const moveOne = sectionRow(page, 'move', 'Move 1');
+      // expect: move 1 offers no Start, since it has nothing to start; move 2, with a manual task, still offers its Start
       await expect(view.getByRole('button', { name: 'Start Move 2' })).toBeVisible();
       await expect(view.getByRole('button', { name: 'Start Move 1' })).toHaveCount(0);
-      await expect(moveOne).not.toContainText('Auto Started');
 
       await view.getByRole('button', { name: 'Resume Automation' }).click();
 
-      // expect: once its first task runs, the move and its group 0 say when, until the task chained after it has run
-      await expect(moveOne).toContainText(/Auto Started at \d/, { timeout: 30000 });
-      await expect(sectionRow(page, 'group', 'Group 0')).toContainText(/Auto Started at \d/);
-      await expect.poll(() => latestRunStatus(token, mselId, taskIds[CHAINED_TASK]), { timeout: 30000 }).toBe('Succeeded');
-      await expect(moveOne).toContainText('Completed', { timeout: 15000 });
-      await expect(moveOne).not.toContainText('Auto Started');
+      // expect: when group 1's task runs at its time, the MSEL is at group 1, without a start, on the server and in the
+      // summary; group 0 is completed and group 1 is current
+      await expect.poll(() => latestRunStatus(token, mselId, taskIds[GROUP_ONE_TASK]), { timeout: 60000 }).toBe('Succeeded');
+      await expect
+        .poll(async () => {
+          const execution = await getMselExecution(token, mselId);
+          return [execution.currentMoveNumber, execution.currentGroupNumber];
+        })
+        .toEqual([1, 1]);
+      await expect(view.getByText(/Now: Move 1 · Group 1/)).toBeVisible({ timeout: 15000 });
       await expect(sectionRow(page, 'group', 'Group 0')).toContainText('Completed');
-
-      // expect: no move was started by hand, so the MSEL has no current move
-      expect((await getMselExecution(token, mselId)).currentMoveNumber ?? null).toBeNull();
+      await expect(sectionRow(page, 'group', 'Group 1')).toContainText(/Current/);
+      expect(await latestRunStatus(token, mselId, taskIds[FIRST_TASK])).toBe('Succeeded');
+      // expect: the MSEL was not moved on to move 2, whose manual task waits for its start
+      await expect(view.getByRole('button', { name: 'Start Move 2' })).toBeVisible();
     });
 
     test('The Exercise View and Assessor View on their own pages follow the exercise live', async ({

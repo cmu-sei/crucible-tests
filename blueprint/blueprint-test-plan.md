@@ -2016,16 +2016,16 @@ Each spec marks its MSEL deployed in the database (`deployMselForAutomation` in 
     - expect: move 1 reads 'Current · started …' and its group 0 no longer 'Failed start'
     - expect: the move keeps the time it first started; the MSEL has two start records, Failed then Succeeded, and the task ran once
 
-#### 26.4e. A Move That Runs on Its Own
+#### 26.4e. Groups That Run on Their Own
 
 **File:** `blueprint/tests/facilitator-view/facilitator-view.spec.ts`
 
 **Steps:**
-  1. Open the Facilitator View of a paused, deployed MSEL whose move 1 has only an At event time task, at the MSEL's start, and a task chained on its success after a 10 second delay
-    - expect: no 'Start Move 1' (its start would do nothing), 'Start Move 2' (it has a manual task), and no 'Auto Started'
+  1. Open the Facilitator View of a paused, deployed MSEL that started 30 seconds ago, whose move 1 has an At event time task in group 0 and in group 1 (a minute in), and no manual task
+    - expect: no 'Start Move 1' (its start would do nothing), and 'Start Move 2' (it has a manual task)
   2. Click 'Resume Automation'
-    - expect: move 1 and its group 0 read 'Auto Started at <time>' once the first task runs
-    - expect: both read 'Completed' once the chained task has run; the MSEL has no current move
+    - expect: once group 1's task runs at its time, the MSEL is at move 1, group 1 without a start: the API says so, the summary reads 'Now: Move 1 · Group 1', group 0 reads 'Completed' and group 1 'Current'
+    - expect: 'Start Move 2' is still offered; the MSEL did not move on to move 2, which a facilitator starts
 
 #### 26.4f. The Exercise and Assessor Views Follow the Exercise Live
 
