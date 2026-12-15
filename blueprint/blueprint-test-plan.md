@@ -2070,6 +2070,16 @@ Each spec marks its MSEL deployed in the database (`deployMselForAutomation` in 
   1. Open /facilitate?msel=<id> for an Approved MSEL with tasks
     - expect: 'This MSEL is not deployed' and no Start Move or Pause Automation buttons
 
+#### 26.8a. Remove Integrations Leaves No Runs
+
+**File:** `blueprint/tests/facilitator-view/facilitator-view.spec.ts`
+
+**Steps:**
+  1. On the MSEL editor's 'Facilitator View' tab of a deployed MSEL, run a task and its chain
+    - expect: the event says '2 succeeded'
+  2. On the Info tab, click 'Remove Integrations' and confirm, then open the 'Facilitator View' tab again without a reload
+    - expect: 'This MSEL is not deployed', the event says '2 not run', and its panel lists no runs and offers no Run button, as for a fresh deployment; the API still has the runs
+
 #### 26.9. Dashboard Card and Facilitate List
 
 **File:** `blueprint/tests/facilitator-view/facilitator-view.spec.ts`

@@ -29,6 +29,7 @@ import {
   healthCheckTask,
   latestRunStatus,
   listAutomationRuns,
+  getMsel,
   getMselExecution,
   startMselMove,
   addUserMselRole,
@@ -712,6 +713,44 @@ for (const theme of BLUEPRINT_THEMES) {
       await showEvents(page, seeded.withTasks);
       await expect(view.getByRole('button', { name: /^Start Move/ })).toHaveCount(0);
       await expect(view.getByRole('button', { name: 'Pause Automation' })).toHaveCount(0);
+    });
+
+    test('After Remove Integrations the editor tab shows no runs, as a fresh deployment', async ({
+      blueprintAuthenticatedPage: page,
+    }) => {
+      await applyBlueprintTheme(page, theme);
+      seeded = await seedFacilitatorMsel(token);
+      const { mselId, taskIds } = seeded;
+      // Remove Integrations is offered only to a MSEL with something pushed; Player has no such view, so the pull
+      // only logs that it found none
+      await setMselIntegrationState(mselId, { playerViewId: randomUUID() });
+
+      // 1. Run a task from the MSEL editor's tab, so the deployment has runs
+      await navigateToMselSection(page, mselId, 'Facilitator View');
+      const panel = await openAutomationPanel(page, seeded.withTasks);
+      await panel.getByRole('button', { name: `Run ${FIRST_TASK}` }).click();
+      await expect.poll(() => latestRunStatus(token, mselId, taskIds[CHAINED_TASK]), { timeout: 30000 }).toBe('Succeeded');
+      await expect(eventRow(page, seeded.withTasks)).toContainText('2 succeeded', { timeout: 15000 });
+
+      // 2. Remove Integrations on the Info tab, while the Facilitator View tab is not shown
+      await mselSectionItem(page, 'Info').click();
+      await page.getByRole('button', { name: 'Remove Integrations' }).click();
+      await page.getByRole('dialog').getByRole('button', { name: 'Yes' }).click();
+      await expect.poll(async () => (await getMsel(token, mselId)).status, { timeout: 30000 }).toBe('Approved');
+
+      // expect: back on the tab, without a reload, the event's tasks have not run and the MSEL is not deployed
+      await mselSectionItem(page, 'Facilitator View').click();
+      const view = page.locator('app-facilitator-view');
+      await expect(view.getByText(/This MSEL is not deployed/)).toBeVisible({ timeout: 15000 });
+      await expect(eventRow(page, seeded.withTasks)).toContainText('2 not run');
+      await expect(eventRow(page, seeded.withTasks)).not.toContainText('succeeded');
+
+      // expect: the panel lists no runs, and its tasks are not offered to run
+      const after = await openAutomationPanel(page, seeded.withTasks);
+      await expect(after.getByText('Run by hand')).toHaveCount(0);
+      await expect(after.getByRole('button', { name: `Run ${FIRST_TASK}` })).toHaveCount(0);
+      // the runs themselves are kept, in the removed deployment's history
+      expect(await latestRunStatus(token, mselId, taskIds[FIRST_TASK])).toBe('Succeeded');
     });
 
     test('The dashboard card and the facilitate list open a running exercise', async ({
