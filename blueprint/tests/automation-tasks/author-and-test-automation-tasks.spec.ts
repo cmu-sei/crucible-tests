@@ -149,6 +149,46 @@ for (const theme of BLUEPRINT_THEMES) {
       await expect(dialog).toBeHidden();
     });
 
+    test('Test Automation with the chain shows the tasks chained after the test, and runs until they end', async ({
+      blueprintAuthenticatedPage: page,
+    }) => {
+      await applyBlueprintTheme(page, theme);
+      // the chained task waits 10 s after the first succeeds, so the test is seen running between the two
+      const [first, chained] = await setAutomationTasks(token, eventId, [
+        healthCheckTask(FIRST_TASK),
+        healthCheckTask(CHAINED_TASK, { triggerCondition: 'OnSuccess', triggerTask: FIRST_TASK, delaySeconds: 10 }),
+      ]);
+      await navigateToMselSection(page, mselId!, 'Scenario Events');
+      const row = await findScenarioEventRow(page, description);
+
+      await openEventMenu(page, row);
+      await page.getByRole('menuitem', { name: /Test Automation/ }).click();
+      const dialog = page.getByRole('dialog').filter({ hasText: 'Test Automation' });
+      await expect(dialog).toBeVisible();
+      await dialog.getByRole('checkbox', { name: /chained after it/ }).check();
+      await dialog.getByRole('button', { name: 'Run Test' }).click();
+
+      // expect: once the first task's run has ended, the chained task's run shows under it, named, and the test is
+      // still running, as the chained task waits out its delay
+      const runs = dialog.locator('.test-run');
+      await expect(runs.first()).toContainText(FIRST_TASK, { timeout: 30000 });
+      await expect(runs.first().locator('.test-results')).toContainText('Healthy', { timeout: 30000 });
+      await expect(runs.nth(1)).toContainText(CHAINED_TASK, { timeout: 15000 });
+      await expect(dialog.getByRole('button', { name: 'Running…' })).toBeDisabled();
+
+      // expect: the chained task's run succeeds with its output, and the test ends with it
+      await expect(runs.nth(1).locator('.test-results')).toContainText('Healthy', { timeout: 30000 });
+      await expect(dialog.getByRole('button', { name: 'Run Test' })).toBeEnabled({ timeout: 15000 });
+      await expect(runs).toHaveCount(2);
+
+      // expect: both are test runs, the second made by the first, and none is part of the exercise
+      const tests = await listAutomationRuns(token, mselId!, 'Test');
+      const firstRun = tests.find((r) => r.automationTaskId === first.id);
+      const chainedRun = tests.find((r) => r.automationTaskId === chained.id);
+      expect(chainedRun).toMatchObject({ parentRunId: firstRun.id, status: 'Succeeded' });
+      expect(await listAutomationRuns(token, mselId!, 'Exercise')).toEqual([]);
+    });
+
     test('A task that is missing what its action needs cannot be saved', async ({
       blueprintAuthenticatedPage: page,
     }) => {

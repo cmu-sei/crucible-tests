@@ -1876,6 +1876,16 @@ The specs' tasks are http GETs of Blueprint's own health endpoint (`healthCheckT
     - expect: the result shows 'Succeeded' with the endpoint's output
     - expect: the run is a Test run, and the MSEL has no Exercise runs
 
+#### 25.2a. Test a Task and Its Chain
+
+**File:** `blueprint/tests/automation-tasks/author-and-test-automation-tasks.spec.ts`
+
+**Steps:**
+  1. For an event with a task and a second chained on its success after a 10 second delay, choose 'Test Automation…', check 'Also run the saved tasks chained after it', and click 'Run Test'
+    - expect: once the first task's run shows its output, the chained task's run shows under it, named, and the button still reads 'Running…'
+    - expect: the chained run then shows its output, 'Run Test' is enabled again, and the dialog lists the two runs
+    - expect: both are Test runs, the second made by the first, and the MSEL has no Exercise runs
+
 #### 25.3. An Incomplete Task Cannot Be Saved
 
 **File:** `blueprint/tests/automation-tasks/author-and-test-automation-tasks.spec.ts`
