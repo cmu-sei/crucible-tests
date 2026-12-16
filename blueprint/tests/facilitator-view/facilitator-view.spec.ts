@@ -55,6 +55,8 @@ const CHAINED_TASK = 'Check again';
 const MOVE_TWO_TASK = 'Move two check';
 const GROUP_ONE_TASK = 'Group one check';
 const GROUP_ONE_CHAINED_TASK = 'Group one again';
+/** How late the API lets a task due at its event time start: Automation:MissedScheduleGraceSeconds, at its default. */
+const GRACE_SECONDS = 300;
 
 interface SeededMsel {
   mselId: string;
@@ -86,6 +88,8 @@ async function seedFacilitatorMsel(
     groupOneTrigger?: 'Manual' | 'AtEventTime';
     /** When the MSEL started, which its events' times count from: now, unless this says how long ago. */
     startedSecondsAgo?: number;
+    /** The time of move 1's group 1 (the "without tasks" event) after the MSEL's start: a minute, unless this says. */
+    groupOneSeconds?: number;
   } = {}
 ): Promise<SeededMsel> {
   const mselName = tempBlueprintName('TestBP-Facilitator');
@@ -114,7 +118,7 @@ async function seedFacilitatorMsel(
   const first = await createScenarioEvent(token, mselId, { deltaSeconds: 0 });
   await setScenarioEventFieldValue(token, first.id, NOTE, notes.withTasks);
   await setScenarioEventFieldValue(token, first.id, HIDDEN, `hidden-${suffix}`);
-  const second = await createScenarioEvent(token, mselId, { deltaSeconds: 60 });
+  const second = await createScenarioEvent(token, mselId, { deltaSeconds: opts.groupOneSeconds ?? 60 });
   await setScenarioEventFieldValue(token, second.id, NOTE, notes.withoutTasks);
   const third = await createScenarioEvent(token, mselId, { deltaSeconds: 3600 });
   await setScenarioEventFieldValue(token, third.id, NOTE, notes.moveTwo);
@@ -146,19 +150,41 @@ async function gotoFacilitatorPage(page: Page, mselId: string): Promise<void> {
 }
 
 /**
- * Watches the page's hub connection for the API's answer to selecting the MSEL, after which the page is in the MSEL's
- * SignalR groups. The MSEL editor selects it a moment after it opens, and a run made before then never reaches it.
- * Call before navigating; the returned function waits for the answer.
+ * Watches the page's hub connections for the API's answer to the page's own join of the MSEL, after which the page is
+ * in the MSEL's SignalR group: selectMsel for the MSEL editor and the Assessor page, JoinExerciseView for the Exercise
+ * View page. Each joins a moment after it opens, and a change made before then never reaches it. Call before
+ * navigating; the returned function waits for the answer.
  */
-function watchMselSelected(page: Page, mselId: string): () => Promise<void> {
-  let selected = false;
+function watchHubJoin(page: Page, target: 'selectMsel' | 'JoinExerciseView', mselId: string): () => Promise<void> {
+  let answered = false;
+  const messages = (payload: string | Buffer) =>
+    String(payload)
+      .split('\x1e')
+      .filter(Boolean)
+      .map((m) => {
+        try {
+          return JSON.parse(m);
+        } catch {
+          return null;
+        }
+      });
   page.on('websocket', (ws) => {
     if (!ws.url().includes('/hubs/main')) return;
+    // invocation ids count from 0 on each connection
+    const asked = new Set<string>();
+    ws.on('framesent', (frame) => {
+      for (const m of messages(frame.payload)) {
+        if (m?.type === 1 && m.target === target && JSON.stringify(m.arguments).includes(mselId)) asked.add(m.invocationId);
+      }
+    });
     ws.on('framereceived', (frame) => {
-      if (String(frame.payload).includes(`"result":{"mselId":"${mselId}"`)) selected = true;
+      for (const m of messages(frame.payload)) {
+        if (m?.type === 3 && asked.has(m.invocationId) && !m.error) answered = true;
+      }
     });
   });
-  return () => expect.poll(() => selected, { message: `the page never selected MSEL ${mselId}`, timeout: 15000 }).toBe(true);
+  return () =>
+    expect.poll(() => answered, { message: `the hub never answered the page's ${target} of MSEL ${mselId}`, timeout: 15000 }).toBe(true);
 }
 
 /** An event row, found by its unique Facilitator Note value. */
@@ -531,13 +557,13 @@ for (const theme of BLUEPRINT_THEMES) {
     }) => {
       await applyBlueprintTheme(page, theme);
       // Move 1's group 0 and group 1 each have a task that runs at its event time, and no manual task, so no one starts
-      // them. The MSEL started 30 s ago, so group 0's time has come and group 1's, a minute in, comes 30 s from now.
+      // them. The MSEL started 45 s ago, so group 0's time has come and group 1's, a minute in, comes 15 s from now.
       seeded = await seedFacilitatorMsel(token, {
         paused: true,
         firstTask: { triggerCondition: 'AtEventTime' },
         groupOneTasks: true,
         groupOneTrigger: 'AtEventTime',
-        startedSecondsAgo: 30,
+        startedSecondsAgo: 45,
       });
       const { mselId, taskIds } = seeded;
       await gotoFacilitatorPage(page, mselId);
@@ -553,7 +579,7 @@ for (const theme of BLUEPRINT_THEMES) {
 
       // expect: when group 1's task runs at its time, the MSEL is at group 1, without a start, on the server and in the
       // summary; group 0 is completed and group 1 is current
-      await expect.poll(() => latestRunStatus(token, mselId, taskIds[GROUP_ONE_TASK]), { timeout: 60000 }).toBe('Succeeded');
+      await expect.poll(() => latestRunStatus(token, mselId, taskIds[GROUP_ONE_TASK]), { timeout: 30000 }).toBe('Succeeded');
       await expect
         .poll(async () => {
           const execution = await getMselExecution(token, mselId);
@@ -575,10 +601,13 @@ for (const theme of BLUEPRINT_THEMES) {
       seeded = await seedFacilitatorMsel(token);
       const { mselId, firstEventId } = seeded;
 
-      // expect: the Exercise View at its own URL shows a start and an edit made elsewhere, without a reload
+      // expect: the Exercise View at its own URL shows a start and an edit made elsewhere, without a reload, once it
+      // has joined the MSEL's Exercise View group
+      const exerciseJoined = watchHubJoin(page, 'JoinExerciseView', mselId);
       await page.goto(`${Services.Blueprint.UI}/msel/${mselId}/view`, { waitUntil: 'domcontentloaded' });
       const exercise = page.locator('app-msel-view');
       await expect(exercise.getByText(seeded.withTasks)).toBeVisible({ timeout: 30000 });
+      await exerciseJoined();
       await expect(exercise.locator('.exercise-toolbar')).not.toContainText('Now: Move');
       await startMselMove(token, mselId, 1);
       await expect(exercise.locator('.exercise-toolbar').getByText('Now: Move 1 · Group 0 · started ')).toBeVisible({
@@ -589,12 +618,14 @@ for (const theme of BLUEPRINT_THEMES) {
       await expect(exercise.getByText(edited)).toBeVisible({ timeout: 15000 });
       await expect(exercise.getByText(seeded.withTasks)).toHaveCount(0);
 
-      // expect: so does the Assessor View at its own URL
+      // expect: so does the Assessor View at its own URL, once it has selected the MSEL on the hub
+      const assessorJoined = watchHubJoin(page, 'selectMsel', mselId);
       await page.goto(`${Services.Blueprint.UI}/assess?msel=${mselId}`, { waitUntil: 'domcontentloaded' });
       const assessor = page.locator('app-assessor-view');
       const toolbar = assessor.locator('.assessor-toolbar');
       await expect(toolbar.getByText('Now: Move 1 · Group 0 · started ')).toBeVisible({ timeout: 30000 });
       await expect(assessor.getByText(edited)).toBeVisible();
+      await assessorJoined();
       await startMselMove(token, mselId, 2);
       await expect(toolbar.getByText('Now: Move 2 · Group 0 · started ')).toBeVisible({ timeout: 15000 });
       const again = `again-${Date.now()}`;
@@ -633,17 +664,20 @@ for (const theme of BLUEPRINT_THEMES) {
       blueprintAuthenticatedPage: page,
     }) => {
       await applyBlueprintTheme(page, theme);
-      // The first task was due at the MSEL's start, 310 s ago: longer ago than the 5 minutes (Automation's default
-      // MissedScheduleGraceSeconds) a task due at its event time may start late, so resuming would record it as
-      // skipped. Group 1's task, a minute in, is due 250 s ago, still in time: it runs when the automation resumes.
+      // The first task was due at the MSEL's start, 10 s longer ago than the API lets a task due at its event time start
+      // late (Automation:MissedScheduleGraceSeconds), so resuming would record it as skipped. Group 1's task, 3 minutes
+      // in, is due 130 s ago, in time by almost 3 minutes: it runs when the automation resumes.
       seeded = await seedFacilitatorMsel(token, {
         paused: true,
         firstTask: { triggerCondition: 'AtEventTime' },
         groupOneTasks: true,
         groupOneTrigger: 'AtEventTime',
-        startedSecondsAgo: 310,
+        startedSecondsAgo: GRACE_SECONDS + 10,
+        groupOneSeconds: 180,
       });
       const { mselId, taskIds } = seeded;
+      const grace = Number((await getMselExecution(token, mselId)).missedScheduleGraceSeconds);
+      expect(grace, 'the API is not at its default grace').toBe(GRACE_SECONDS);
       await gotoFacilitatorPage(page, mselId);
       const view = page.locator('app-facilitator-view');
       await expect(view.getByText('Automation is paused')).toBeVisible({ timeout: 30000 });
@@ -799,7 +833,7 @@ for (const theme of BLUEPRINT_THEMES) {
       await setMselIntegrationState(mselId, { usePlayer: true, playerViewId: randomUUID() });
 
       // 1. Run a task from the MSEL editor's tab, so the deployment has runs, once the editor is in the MSEL's groups
-      const selected = watchMselSelected(page, mselId);
+      const selected = watchHubJoin(page, 'selectMsel', mselId);
       await navigateToMselSection(page, mselId, 'Facilitator View');
       await selected();
       const panel = await openAutomationPanel(page, seeded.withTasks);
