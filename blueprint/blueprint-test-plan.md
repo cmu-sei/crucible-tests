@@ -2008,7 +2008,8 @@ Each spec marks its MSEL deployed in the database (`deployMselForAutomation` in 
 **File:** `blueprint/tests/facilitator-view/facilitator-view.spec.ts`
 
 **Steps:**
-  1. Open the Facilitator View of a paused, deployed MSEL that started 310 seconds ago, whose first task runs At event time at its start (past the 5 minute limit) and whose group 1 task, a minute in, also runs At event time (within it)
+  1. Open the Facilitator View of a paused, deployed MSEL that started the API's grace period plus 10 seconds ago, whose first task runs At event time at its start (past the grace period) and whose group 1 task, 3 minutes in, also runs At event time (within it)
+    - expect: the execution reports a grace period of 300 seconds, the default
   2. Click 'Resume Automation'
     - expect: a 'Resume Automation' dialog lists only the first task, with when it was due, and says resuming records it as skipped
   3. Click 'Cancel'
@@ -2045,7 +2046,7 @@ Each spec marks its MSEL deployed in the database (`deployMselForAutomation` in 
 **File:** `blueprint/tests/facilitator-view/facilitator-view.spec.ts`
 
 **Steps:**
-  1. Open the Facilitator View of a paused, deployed MSEL that started 30 seconds ago, whose move 1 has an At event time task in group 0 and in group 1 (a minute in), and no manual task
+  1. Open the Facilitator View of a paused, deployed MSEL that started 45 seconds ago, whose move 1 has an At event time task in group 0 and in group 1 (a minute in), and no manual task
     - expect: no 'Start Move 1' (its start would do nothing), and 'Start Move 2' (it has a manual task)
   2. Click 'Resume Automation'
     - expect: once group 1's task runs at its time, the MSEL is at move 1, group 1 without a start: the API says so, the summary reads 'Now: Move 1 · Group 1', group 0 reads 'Completed' and group 1 'Current'
