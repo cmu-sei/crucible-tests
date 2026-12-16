@@ -145,6 +145,22 @@ async function gotoFacilitatorPage(page: Page, mselId: string): Promise<void> {
   await page.goto(`${Services.Blueprint.UI}/facilitate?msel=${mselId}`, { waitUntil: 'domcontentloaded' });
 }
 
+/**
+ * Watches the page's hub connection for the API's answer to selecting the MSEL, after which the page is in the MSEL's
+ * SignalR groups. The MSEL editor selects it a moment after it opens, and a run made before then never reaches it.
+ * Call before navigating; the returned function waits for the answer.
+ */
+function watchMselSelected(page: Page, mselId: string): () => Promise<void> {
+  let selected = false;
+  page.on('websocket', (ws) => {
+    if (!ws.url().includes('/hubs/main')) return;
+    ws.on('framereceived', (frame) => {
+      if (String(frame.payload).includes(`"result":{"mselId":"${mselId}"`)) selected = true;
+    });
+  });
+  return () => expect.poll(() => selected, { message: `the page never selected MSEL ${mselId}`, timeout: 15000 }).toBe(true);
+}
+
 /** An event row, found by its unique Facilitator Note value. */
 function eventRow(page: Page, note: string): Locator {
   return page.locator('app-facilitator-view tr.event-row').filter({ hasText: note });
@@ -541,7 +557,7 @@ for (const theme of BLUEPRINT_THEMES) {
       await expect
         .poll(async () => {
           const execution = await getMselExecution(token, mselId);
-          return [execution.currentMoveNumber, execution.currentGroupNumber];
+          return [Number(execution.currentMoveNumber), Number(execution.currentGroupNumber)];
         })
         .toEqual([1, 1]);
       await expect(view.getByText(/Now: Move 1 · Group 1/)).toBeVisible({ timeout: 15000 });
@@ -778,12 +794,14 @@ for (const theme of BLUEPRINT_THEMES) {
       await applyBlueprintTheme(page, theme);
       seeded = await seedFacilitatorMsel(token);
       const { mselId, taskIds } = seeded;
-      // Remove Integrations is offered only to a MSEL with something pushed; Player has no such view, so the pull
-      // only logs that it found none
-      await setMselIntegrationState(mselId, { playerViewId: randomUUID() });
+      // Remove Integrations is offered only to a MSEL that uses Player and has a view pushed; Player has no such view,
+      // so the pull only logs that it found none
+      await setMselIntegrationState(mselId, { usePlayer: true, playerViewId: randomUUID() });
 
-      // 1. Run a task from the MSEL editor's tab, so the deployment has runs
+      // 1. Run a task from the MSEL editor's tab, so the deployment has runs, once the editor is in the MSEL's groups
+      const selected = watchMselSelected(page, mselId);
       await navigateToMselSection(page, mselId, 'Facilitator View');
+      await selected();
       const panel = await openAutomationPanel(page, seeded.withTasks);
       await panel.getByRole('button', { name: `Run ${FIRST_TASK}` }).click();
       await expect.poll(() => latestRunStatus(token, mselId, taskIds[CHAINED_TASK]), { timeout: 30000 }).toBe('Succeeded');

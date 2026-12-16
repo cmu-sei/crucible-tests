@@ -137,6 +137,8 @@ export interface MselIntegrationState {
   integrationStatus?: string | null;
   /** Whether the MSEL's automation is paused, as a facilitator's Pause Automation leaves it. */
   automationPaused?: boolean;
+  /** Whether the MSEL uses Player; the Info tab offers Remove Integrations only to a MSEL that uses an application. */
+  usePlayer?: boolean;
   /** Whether a move's or group's start moves the MSEL's Gallery exhibit. */
   useGallery?: boolean;
   /** Any GUID: a start then asks Gallery to move an exhibit it does not have, which it refuses. */
@@ -157,6 +159,7 @@ async function updateMselIntegrationState(
   if (state.playerViewId !== undefined) set('player_view_id', state.playerViewId);
   if (state.integrationStatus !== undefined) set('integration_status', state.integrationStatus);
   if (state.automationPaused !== undefined) set('automation_paused', state.automationPaused);
+  if (state.usePlayer !== undefined) set('use_player', state.usePlayer);
   if (state.useGallery !== undefined) set('use_gallery', state.useGallery);
   if (state.galleryExhibitId !== undefined) set('gallery_exhibit_id', state.galleryExhibitId);
   if (sets.length === 0) return 0;
