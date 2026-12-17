@@ -99,6 +99,14 @@ test.describe('Player Integration Player Tab', () => {
   const fileRow = (page: Page, name: string) =>
     page.locator('.file-table tbody tr').filter({ has: page.getByRole('cell', { name, exact: true }) });
 
+  /** Open the MSEL's Player Files panel, which starts collapsed like the Player Applications panel above it. */
+  async function openPlayerFilesPanel(page: Page): Promise<void> {
+    const header = page.locator('mat-expansion-panel-header').filter({ hasText: 'Player Files' });
+    await expect(header).toHaveAttribute('aria-expanded', 'false', { timeout: 15000 });
+    await header.click();
+    await expect(header).toHaveAttribute('aria-expanded', 'true');
+  }
+
   test.beforeEach(async () => {
     token = await getBlueprintToken();
     playerToken = await getPlayerToken();
@@ -138,6 +146,7 @@ test.describe('Player Integration Player Tab', () => {
 
     // expect: the MSEL's own applications and files are editable, and nothing has been stored
     await expect(page.getByText('No view template has been stored in the MSEL.')).toBeVisible({ timeout: 15000 });
+    await openPlayerFilesPanel(page);
     await expect(page.getByRole('button', { name: 'Choose Files' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Store in Blueprint' })).toBeDisabled();
 
@@ -179,6 +188,7 @@ test.describe('Player Integration Player Tab', () => {
     expect((await listPlayerApplications(token, msel.id)).map(a => a.name)).toEqual(['Range Mail']);
     const mselFiles = await playerFiles(msel.id);
     expect(mselFiles).toEqual([expect.objectContaining({ name: 'briefing.txt', teamIds: [red.id] })]);
+    await openPlayerFilesPanel(page);
     await expect(fileRow(page, 'briefing.txt')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Choose Files' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Store in Blueprint' })).toBeDisabled();
@@ -196,6 +206,7 @@ test.describe('Player Integration Player Tab', () => {
 
     // 1. Open the Player section and choose a file
     await navigateToMselSection(page, msel.id, 'Player');
+    await openPlayerFilesPanel(page);
     await expect(page.getByText('The MSEL has no Player files.')).toBeVisible({ timeout: 15000 });
     await page.locator('app-player-file-list input[type="file"]').setInputFiles({
       name: 'notes.txt',

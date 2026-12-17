@@ -1093,7 +1093,8 @@ Blueprint is a collaborative MSEL (Master Scenario Events List) creation applica
     - expect: the template is set to None and Stored From names it
     - expect: the MSEL's Blue Team is matched by name and given the Observer role; Red Team is added
     - expect: Range Mail and briefing.txt (on Red Team) are now the MSEL's, and editable; the template in Player is untouched
-  3. On a MSEL with no template, choose notes.txt, give it to BLUE and upload it
+  3. On a MSEL with no template, open the Player Files panel, choose notes.txt, give it to BLUE and upload it
+    - expect: the panel starts collapsed, like Player Applications and Team Application Order
     - expect: the file waits staged until a team is chosen, then is listed and stored on Blue Team
   4. Add RED to the file, rename it to notes-v2, download it, and delete it
     - expect: the file is on both teams; the rename keeps .txt; the download is named notes-v2.txt; the list is empty after the delete
