@@ -1079,6 +1079,29 @@ Blueprint is a collaborative MSEL (Master Scenario Events List) creation applica
     - expect: there is no Steamfitter checkbox: Blueprint runs its automation tasks itself
     - expect: the Scenario Events section, where automation tasks are authored, is listed
 
+#### 12.12. Player Integration Player Tab
+
+**File:** `blueprint/tests/integration-with-crucible-services/player-integration-player-tab.spec.ts`
+
+**Seed:** each test seeds a Player view template: Blue Team (role Observer) showing Range Mail, and Red Team holding briefing.txt.
+
+**Steps:**
+  1. Open the Player section of a MSEL using Player with no template, choose the seeded template and save
+    - expect: nothing is stored; the MSEL's applications and files are editable; Store in Blueprint is disabled
+    - expect: the template is saved; the tab shows its applications (with each team's display order) and files read-only, with no Choose Files
+  2. Store in Blueprint and confirm
+    - expect: the template is set to None and Stored From names it
+    - expect: the MSEL's Blue Team is matched by name and given the Observer role; Red Team is added
+    - expect: Range Mail and briefing.txt (on Red Team) are now the MSEL's, and editable; the template in Player is untouched
+  3. On a MSEL with no template, choose notes.txt, give it to BLUE and upload it
+    - expect: the file waits staged until a team is chosen, then is listed and stored on Blue Team
+  4. Add RED to the file, rename it to notes-v2, download it, and delete it
+    - expect: the file is on both teams; the rename keeps .txt; the download is named notes-v2.txt; the list is empty after the delete
+  5. Push a MSEL linked to the template, with Blue Team (holding the caller) and Green Team
+    - expect: the MSEL deploys to a new view, its integration type Clone; the clone has Blue, Green and Red Team, the caller on its Blue Team, and briefing.txt
+  6. Remove the integrations
+    - expect: the clone is deleted, and the template keeps its file
+
 ### 13. Real-time Collaboration and SignalR
 
 **Seed:** `/mnt/data/crucible-tests/blueprint/tests/seed.setup.ts`
@@ -1379,7 +1402,7 @@ app's layered settings files as served (`settings.json`, deep-merged with
 **File:** `blueprint/tests/reordering/player-team-app-order.spec.ts`
 
 **Steps:**
-  1. On a Player-enabled MSEL with a team assigned two applications, open Player Apps > Team Application Order and click the team
+  1. On a Player-enabled MSEL with a team assigned two applications, open the Player tab > Team Application Order and click the team
     - expect: Both applications are listed with display orders 1 and 2
     - expect: 'Move player application up' is disabled on the first; 'Move player application down' is disabled on the last
   2. Click 'Move player application down' on the first application
@@ -1391,22 +1414,22 @@ app's layered settings files as served (`settings.json`, deep-merged with
 
 **Seed:** `/mnt/data/crucible-tests/blueprint/tests/seed.setup.ts`
 
-#### 19.1. Player Apps Section Gating
+#### 19.1. Player Section Gating
 
 **File:** `blueprint/tests/player-applications/player-application-crud.spec.ts`
 
 **Steps:**
   1. Open a MSEL with usePlayer off
-    - expect: No 'Player Apps' section in the sidebar
+    - expect: No 'Player' section in the sidebar
   2. Turn usePlayer on and reopen the MSEL
-    - expect: 'Player Apps' section is offered
+    - expect: 'Player' section is offered
 
 #### 19.2. Create Player Application with URL Validation
 
 **File:** `blueprint/tests/player-applications/player-application-crud.spec.ts`
 
 **Steps:**
-  1. Player Apps → expand 'Player Applications' → Add → 'New Player Application'
+  1. Player → expand 'Player Applications' → Add → 'New Player Application'
     - expect: Dialog 'Add a Player Application'; Embeddable checked, Load in Background unchecked
   2. Enter a URL with an unknown variable and Save
     - expect: 'Unknown variable(s): {notAVariable}'; dialog stays open
@@ -1477,7 +1500,7 @@ app's layered settings files as served (`settings.json`, deep-merged with
 **Steps:**
   1. In Admin 'Player Apps', click 'Add a template Player Application', fill Name, URL, Icon URL, uncheck Embeddable, check Load in Background, Save
     - expect: Dialog 'Add a Player Application Template'; the template is listed with its URL and stored with no MSEL
-  2. In a MSEL with Player enabled, open Player Apps → Add
+  2. In a MSEL with Player enabled, open Player → Add
     - expect: The template is offered, titled with its URL, and not under the 'From Player' group
   3. Pick it and Save
     - expect: Dialog prefilled with the template's name, URL, icon, Embeddable and Load in Background

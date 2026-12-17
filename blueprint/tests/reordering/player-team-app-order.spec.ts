@@ -4,7 +4,7 @@
 // spec: specs/blueprint-test-plan.md
 // seed: tests/seed.spec.ts
 //
-// Reordering a team's Player applications on the Player Apps tab's "Team Application Order"
+// Reordering a team's Player applications on the Player tab's "Team Application Order"
 // panel (PlayerTeamAppOrderComponent). Unlike Scenario Events and Data Fields this list is not
 // a drag-and-drop list: each application has "Move player application up/down" buttons, which
 // PUT the assignment with its new `displayOrder`; the API renumbers the team's other
@@ -70,15 +70,22 @@ for (const theme of BLUEPRINT_THEMES) {
     test.beforeEach(async () => {
       token = await getBlueprintToken();
       mselId = (await createMsel(token)).id;
-      // The Player Apps tab only exists on MSELs that integrate with Player.
+      // The Player tab only exists on MSELs that integrate with Player.
       await updateMsel(token, mselId, { usePlayer: true });
       const team = await createTeam(token, mselId, {
         name: tempBlueprintName('TestBP-AppOrderTeam'),
         shortName: 'AOT',
       });
       teamLabel = `${team.shortName} - ${team.name}`;
-      const first = await createPlayerApplication(token, mselId, { name: appName.first });
-      const second = await createPlayerApplication(token, mselId, { name: appName.second });
+      // A team may show each page once, so the two applications open different ones.
+      const first = await createPlayerApplication(token, mselId, {
+        name: appName.first,
+        url: 'https://example.test/first',
+      });
+      const second = await createPlayerApplication(token, mselId, {
+        name: appName.second,
+        url: 'https://example.test/second',
+      });
       await assignPlayerApplicationToTeam(token, first.id, team.id, 1);
       await assignPlayerApplicationToTeam(token, second.id, team.id, 2);
     });
@@ -89,7 +96,7 @@ for (const theme of BLUEPRINT_THEMES) {
     });
 
     async function openTeamAppOrder(page: Page): Promise<void> {
-      await navigateToMselSection(page, mselId, 'Player Apps');
+      await navigateToMselSection(page, mselId, 'Player');
       await page
         .locator('mat-expansion-panel-header')
         .filter({ hasText: 'Team Application Order' })

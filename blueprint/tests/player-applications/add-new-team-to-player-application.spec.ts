@@ -65,8 +65,8 @@ test.describe('Player Applications', () => {
   }) => {
     const teamName = `New Team ${Date.now()}`;
 
-    // 1. Open Player Apps first, so the tab has already built its team list
-    await navigateToMselSection(page, mselId, 'Player Apps');
+    // 1. Open the Player tab first, so the tab has already built its team list
+    await navigateToMselSection(page, mselId, 'Player');
     await openPlayerApplicationsPanel(page);
     await expect(page.getByRole('row').filter({ hasText: appName })).toBeVisible({ timeout: 10000 });
 
@@ -82,8 +82,8 @@ test.describe('Player Applications', () => {
     await expect(page.getByRole('row').filter({ hasText: teamName })).toBeVisible({ timeout: 10000 });
     createdTeamId = (await listTeams(token, mselId)).find((t: any) => t.name === teamName)?.id;
 
-    // 3. Back on Player Apps, open the application's team picker
-    await page.locator('mat-list-item').filter({ hasText: 'Player Apps' }).first().click();
+    // 3. Back on the Player tab, open the application's team picker
+    await page.locator('mat-list-item').filter({ hasText: 'Player' }).first().click();
     await openPlayerApplicationsPanel(page);
     await page.getByRole('row').filter({ hasText: appName }).first().click();
 

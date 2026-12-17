@@ -140,18 +140,21 @@ for (const theme of BLUEPRINT_THEMES) {
       await expect(playerCheckbox).toBeChecked();
 
       // expect: the associated view is shown as associated.
-      // `msel-info.component.html` renders this block under
-      // `@if (!msel.isTemplate && msel.usePlayer && msel.playerViewId)`, so all three
-      // preconditions are seeded above and the details are deterministic.
+      // `msel-info.component.html` renders the details under `@if (msel.usePlayer)`: first the
+      // View Template field, then the View field under `@if (!msel.isTemplate && msel.playerViewId)`,
+      // so all three preconditions are seeded above and the View field is deterministic.
       const details = playerRow.locator('.integration-details');
       await expect(details).toBeVisible();
-      await expect(details.locator('.integration-label')).toHaveText('View:');
-      await expect(details.locator('.integration-guid')).toHaveText(playerViewId);
+      const viewField = details
+        .locator('.integration-field')
+        .filter({ has: page.locator('.integration-guid') });
+      await expect(viewField.locator('.integration-label')).toHaveText('View:');
+      await expect(viewField.locator('.integration-guid')).toHaveText(playerViewId);
 
       // expect: a link to open Player with this view is available and points at Player.
       // `getPlayerViewUrl()` builds `${PlayerUrl}/view/${playerViewId}`; assert the exact
       // URL rather than a bare port match so this holds under either topology.
-      const playerLink = details.locator('a.integration-link');
+      const playerLink = viewField.locator('a.integration-link');
       await expect(playerLink).toHaveAttribute('title', 'Open in Player');
       await expect(playerLink).toHaveAttribute(
         'href',

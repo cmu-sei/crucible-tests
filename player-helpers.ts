@@ -334,14 +334,111 @@ export async function getViewTeams(token: string, viewId: string): Promise<Playe
   return r.data;
 }
 
-/** Create an additional team in an existing view. */
-export async function createTeam(token: string, viewId: string, name: string): Promise<PlayerTeam> {
+/** Create an additional team in an existing view, with one of Player's team roles if a role id is given. */
+export async function createTeam(
+  token: string,
+  viewId: string,
+  name: string,
+  roleId?: string
+): Promise<PlayerTeam> {
   const r = await playerCall<PlayerTeam>(token, `/api/views/${viewId}/teams`, {
     method: 'POST',
-    body: { name },
+    body: roleId ? { name, roleId } : { name },
   });
   if (!r.ok) {
     throw new Error(`createTeam failed for "${name}" in view ${viewId} (${r.status}): ${r.text}`);
+  }
+  return r.data;
+}
+
+/**
+ * Create a Player view template: a view marked `isTemplate`, which Player offers to clone and Blueprint offers on
+ * a MSEL's Player tab. It has no teams; add them with {@link createTeam}. Pair every call with {@link deleteView}.
+ */
+export async function createTemplateView(
+  token: string,
+  name: string,
+  description: string = `E2E seed data — ${name}`
+): Promise<PlayerView> {
+  const r = await playerCall<PlayerView>(token, '/api/views', {
+    method: 'POST',
+    body: { name, description, status: 'Active', isTemplate: true, createAdminTeam: false },
+  });
+  if (!r.ok) {
+    throw new Error(`createTemplateView failed for "${name}" (${r.status}): ${r.text}`);
+  }
+  return r.data;
+}
+
+export interface PlayerTeamRole {
+  id: string;
+  name: string;
+}
+
+/** Player's team roles, such as Observer and View Admin. */
+export async function getTeamRoles(token: string): Promise<PlayerTeamRole[]> {
+  const r = await playerCall<PlayerTeamRole[]>(token, '/api/team-roles');
+  if (!r.ok) {
+    throw new Error(`getTeamRoles failed (${r.status}): ${r.text}`);
+  }
+  return r.data;
+}
+
+export interface PlayerApplication {
+  id: string;
+  name: string;
+  url: string;
+}
+
+/** Add an application to a view. It shows to no team until {@link addApplicationToTeam}; deleting the view removes it. */
+export async function createViewApplication(
+  token: string,
+  viewId: string,
+  application: { name: string; url: string; icon?: string; embeddable?: boolean }
+): Promise<PlayerApplication> {
+  const r = await playerCall<PlayerApplication>(token, `/api/views/${viewId}/applications`, {
+    method: 'POST',
+    body: { viewId, embeddable: true, loadInBackground: false, ...application },
+  });
+  if (!r.ok) {
+    throw new Error(`createViewApplication failed for "${application.name}" (${r.status}): ${r.text}`);
+  }
+  return r.data;
+}
+
+/** Show a view's application to one of its teams, at the given place in the team's order. */
+export async function addApplicationToTeam(
+  token: string,
+  teamId: string,
+  applicationId: string,
+  displayOrder: number
+): Promise<void> {
+  const r = await playerCall(token, `/api/teams/${teamId}/application-instances`, {
+    method: 'POST',
+    body: { teamId, applicationId, displayOrder },
+  });
+  if (!r.ok) {
+    throw new Error(`addApplicationToTeam failed for team ${teamId} (${r.status}): ${r.text}`);
+  }
+}
+
+/** A team's members. */
+export async function getTeamUsers(token: string, teamId: string): Promise<PlayerUser[]> {
+  const r = await playerCall<PlayerUser[]>(token, `/api/teams/${teamId}/users`);
+  if (!r.ok) {
+    throw new Error(`getTeamUsers failed for ${teamId} (${r.status}): ${r.text}`);
+  }
+  return r.data;
+}
+
+/** The files a view's teams have, as the view's Files page lists them. */
+export async function getViewFiles(token: string, viewId: string): Promise<(PlayerFile & { teamIds: string[] })[]> {
+  const r = await playerCall<(PlayerFile & { teamIds: string[] })[]>(
+    token,
+    `/api/views/${viewId}/files?includeAllViewFiles=true`
+  );
+  if (!r.ok) {
+    throw new Error(`getViewFiles failed for ${viewId} (${r.status}): ${r.text}`);
   }
   return r.data;
 }

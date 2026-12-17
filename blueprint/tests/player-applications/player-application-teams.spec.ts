@@ -30,7 +30,7 @@ const TEAMS = [
 
 /** Open the Player Applications panel and expand one application's row. */
 async function openAppTeams(page: Page, mselId: string, appName: string): Promise<Locator> {
-  await navigateToMselSection(page, mselId, 'Player Apps');
+  await navigateToMselSection(page, mselId, 'Player');
   const panel = page
     .locator('mat-expansion-panel')
     .filter({ has: page.locator('h4', { hasText: /^Player Applications$/ }) });

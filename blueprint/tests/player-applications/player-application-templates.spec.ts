@@ -22,7 +22,7 @@ import {
 } from '../../test-helpers';
 
 async function openPlayerApplicationsPanel(page: Page, mselId: string): Promise<Locator> {
-  await navigateToMselSection(page, mselId, 'Player Apps');
+  await navigateToMselSection(page, mselId, 'Player');
   const panel = page
     .locator('mat-expansion-panel')
     .filter({ has: page.locator('h4', { hasText: /^Player Applications$/ }) });

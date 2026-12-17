@@ -3,7 +3,7 @@
 
 // spec: specs/blueprint-test-plan.md
 //
-// MSEL "Player Apps" section: the Player Applications list (player-application-list) and its
+// MSEL "Player" section: the Player Applications list (player-application-list) and its
 // edit dialog (player-application-edit-dialog). Team assignment is in
 // player-application-teams.spec.ts; the Team Application Order drag panel is covered elsewhere.
 //
@@ -24,12 +24,15 @@ import {
   tempBlueprintName,
 } from '../../test-helpers';
 
+// The Player tab's label exactly: hasText alone is a substring match.
+const PLAYER_SECTION = /^\s*Player\s*$/;
+
 /**
- * Open the MSEL's Player Apps section and expand its "Player Applications" panel. The panel
+ * Open the MSEL's Player section and expand its "Player Applications" panel. The panel
  * starts collapsed, and the add button lives in the table header inside it.
  */
 async function openPlayerApplicationsPanel(page: Page, mselId: string): Promise<Locator> {
-  await navigateToMselSection(page, mselId, 'Player Apps');
+  await navigateToMselSection(page, mselId, 'Player');
   const panel = page
     .locator('mat-expansion-panel')
     .filter({ has: page.locator('h4', { hasText: /^Player Applications$/ }) });
@@ -62,7 +65,7 @@ for (const theme of BLUEPRINT_THEMES) {
       mselId = undefined;
     });
 
-    test('Player Apps section is offered only when the MSEL uses Player', async ({
+    test('Player section is offered only when the MSEL uses Player', async ({
       blueprintAuthenticatedPage: page,
     }) => {
       await applyBlueprintTheme(page, theme);
@@ -71,14 +74,14 @@ for (const theme of BLUEPRINT_THEMES) {
 
       // navigateToMsel waited for the section list; the always-present sections prove it rendered.
       await expect(page.locator('mat-list-item').filter({ hasText: 'Teams' }).first()).toBeVisible();
-      // expect: no Player Apps section while the MSEL does not use Player
-      await expect(page.locator('mat-list-item').filter({ hasText: 'Player Apps' })).toHaveCount(0);
+      // expect: no Player section while the MSEL does not use Player
+      await expect(page.locator('mat-list-item').filter({ hasText: PLAYER_SECTION })).toHaveCount(0);
 
       await updateMsel(token, mselId!, { usePlayer: true });
       await navigateToMsel(page, mselId!);
 
       // expect: the section appears once the MSEL uses Player
-      await expect(page.locator('mat-list-item').filter({ hasText: 'Player Apps' })).toBeVisible();
+      await expect(page.locator('mat-list-item').filter({ hasText: PLAYER_SECTION })).toBeVisible();
     });
 
     test('Create a player application, with URL variable validation', async ({

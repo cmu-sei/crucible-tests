@@ -29,14 +29,14 @@ import {
   tempBlueprintName,
 } from '../../test-helpers';
 
-const SECTION = 'Player Apps';
+const SECTION = 'Player';
 
 /**
- * Open the MSEL's Player Apps section and expand its "Player Applications" panel. The panel
+ * Open the MSEL's Player section and expand its "Player Applications" panel. The panel
  * starts collapsed, and the add button lives in the table header inside it.
  */
 async function openPlayerApplicationsPanel(page: Page, mselId: string): Promise<Locator> {
-  await navigateToMselSection(page, mselId, 'Player Apps');
+  await navigateToMselSection(page, mselId, 'Player');
   const panel = page
     .locator('mat-expansion-panel')
     .filter({ has: page.locator('h4', { hasText: /^Player Applications$/ }) });
