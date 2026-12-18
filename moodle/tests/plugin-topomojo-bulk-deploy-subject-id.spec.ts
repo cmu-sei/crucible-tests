@@ -30,7 +30,7 @@ import {
   TOPOMOJO_SUBJECT_ID_MAX_LENGTH,
 } from '../db-helpers';
 import { queueMoodleTopomojoBulkDeploy, runMoodleAdhocTask } from '../cli-helpers';
-import { deleteGamespace, getTopoMojoAdminToken } from '../../topomojo-helpers';
+import { deleteGamespace, getTopoMojoAdminToken, TOPOMOJO_ID_PATTERN } from '../../topomojo-helpers';
 
 // Resolved in beforeAll rather than hardcoded: the course-module id differs
 // between the Moodle 5.0 and 5.2 containers and changes whenever the demo course
@@ -85,7 +85,7 @@ test.describe('mod_topomojo bulk deploy subject id length', () => {
     const deployments = await getMoodleTopomojoDeployments([activity.instanceId], [participant.userId]);
     expect(deployments).toHaveLength(1);
     expect(deployments[0].errorMessage, 'a 36-character subject id is accepted').toBeNull();
-    expect(deployments[0].gamespaceId).toMatch(/^(?=[0-9a-z]{32}$)[0-9a-z]*[0-9a-f]{24}$/);
+    expect(deployments[0].gamespaceId).toMatch(TOPOMOJO_ID_PATTERN);
 
     const attempts = await getMoodleTopomojoAttempts(activity.instanceId, [participant.userId]);
     expect(attempts, 'the deploy should have created an attempt').toHaveLength(1);

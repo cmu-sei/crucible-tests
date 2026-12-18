@@ -31,7 +31,7 @@ import {
   seedMoodleTopomojoParticipants,
 } from '../db-helpers';
 import { runMoodleAdhocTask } from '../cli-helpers';
-import { deleteGamespace, getTopoMojoAdminToken } from '../../topomojo-helpers';
+import { deleteGamespace, getTopoMojoAdminToken, TOPOMOJO_ID_PATTERN } from '../../topomojo-helpers';
 
 // Resolved in beforeAll rather than hardcoded: the course-module id differs
 // between the Moodle 5.0 and 5.2 containers and changes whenever the demo course
@@ -162,7 +162,7 @@ test.describe('mod_topomojo bulk deploy', () => {
 
       // The gamespace column shows what the launcher recorded, not a placeholder.
       await expect(row.locator('.cell-gamespace')).toHaveText(attempt!.eventId!);
-      expect(attempt!.eventId, 'attempt should carry the gamespace id').toMatch(/^(?=[0-9a-z]{32}$)[0-9a-z]*[0-9a-f]{24}$/);
+      expect(attempt!.eventId, 'attempt should carry the gamespace id').toMatch(TOPOMOJO_ID_PATTERN);
 
       // resolve_endtime() must produce a future timestamp: close_attempts reaps
       // anything whose endtime has passed, so 0 or null would kill the attempt on

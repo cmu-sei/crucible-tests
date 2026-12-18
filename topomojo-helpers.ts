@@ -15,6 +15,15 @@
 
 import { Services } from './shared-fixtures';
 import { cachedUserToken, sharedRequestContext } from './api-cache';
+/**
+ * The shape of a TopoMojo gamespace or workspace id: 32 characters.
+ *
+ * TopoMojo builds an id from a 32-hex GUID, replacing its leading characters with
+ * the configured tenant (`Core:Tenant`), which has no length or character limit.
+ * So without a tenant the id is all hex, and with one only the length is fixed.
+ */
+export const TOPOMOJO_ID_PATTERN = /^\S{32}$/;
+
 export const TOPOMOJO_API_CANDIDATES = [
   process.env.TOPOMOJO_API_URL?.replace(/\/$/, ''),
   Services.TopoMojo.API,
