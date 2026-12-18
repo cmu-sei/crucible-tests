@@ -27,9 +27,9 @@ const USERS_TABLE = '.mod-topomojo-users-table';
 const INITIALS = { tifirst: 'E', tilast: 'D' };
 
 test.describe('mod_topomojo Manage Deployments table', () => {
-  // Shares seeded users across tests, so one project and one order.
+  // The seeded users are shared Moodle records, so a second project would seed and
+  // clean up its own set against the same course at the same time.
   test.skip(({ browserName }) => browserName !== 'chromium', 'shared seeded users; runs on one project only');
-  test.describe.configure({ mode: 'serial' });
 
   let cmid: number;
   let participants: MoodleTopomojoParticipant[] = [];
