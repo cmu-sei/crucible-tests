@@ -15,6 +15,15 @@
 
 import { Services } from './shared-fixtures';
 import { cachedUserToken, sharedRequestContext } from './api-cache';
+/**
+ * The shape of a TopoMojo gamespace or workspace id: 32 characters.
+ *
+ * TopoMojo builds an id from a 32-hex GUID, replacing its leading characters with
+ * the configured tenant (`Core:Tenant`), which has no length or character limit.
+ * So without a tenant the id is all hex, and with one only the length is fixed.
+ */
+export const TOPOMOJO_ID_PATTERN = /^\S{32}$/;
+
 export const TOPOMOJO_API_CANDIDATES = [
   process.env.TOPOMOJO_API_URL?.replace(/\/$/, ''),
   Services.TopoMojo.API,
@@ -459,6 +468,18 @@ export async function getGamespace(token: string, gamespaceId: string): Promise<
   const r = await tmCall<TopoMojoGamespace>(token, `/api/gamespace/${gamespaceId}`);
   if (!r.ok || !r.data) {
     throw new Error(`getGamespace(${gamespaceId}) failed (${r.status}): ${r.text}`);
+  }
+  return r.data;
+}
+
+/** A gamespace's players, as TopoMojo stored them (`GET /api/players/{id}`). */
+export async function getGamespacePlayers(
+  token: string,
+  gamespaceId: string
+): Promise<{ subjectId: string; subjectName: string }[]> {
+  const r = await tmCall<{ subjectId: string; subjectName: string }[]>(token, `/api/players/${gamespaceId}`);
+  if (!r.ok || !Array.isArray(r.data)) {
+    throw new Error(`getGamespacePlayers(${gamespaceId}) failed (${r.status}): ${r.text}`);
   }
   return r.data;
 }

@@ -1693,7 +1693,9 @@ course-module id is not stable enough to hardcode, since it differs between the 
 
 **Steps:**
   1. Register a gamespace directly through TopoMojo's API
-    - expect: Response carries a 32-hex id
+    - expect: Response carries a 32-character id. Only the length is checked: the id is all
+      hex unless TopoMojo has a tenant set, which replaces its leading characters with a
+      tenant of any length and characters
     - expect: Response carries `expirationTime`, which `strtotime()`-equivalent parsing
       accepts and which lands within a minute of the workspace's duration from now —
       this is the field `launcher::resolve_endtime()` prefers over `time() + duration`
@@ -1702,9 +1704,8 @@ course-module id is not stable enough to hardcode, since it differs between the 
     - expect: Response carries a launchpoint URL with a one-time ticket (`?t=`)
   2. Poll the same gamespace
     - expect: `expirationTime` and `variant` are unchanged
-    - expect: No launchpoint URL is reported
-    - Pending upstream: only the register POST mints the launchpoint URL, but the
-      launcher reads it off the poll body, so a bulk-deployed attempt stores an empty one
+    - expect: No launchpoint URL is reported, which is why the launcher keeps the one the
+      register POST returned
 
 #### 11.2. Bulk Deploy to Several Users
 
@@ -1721,7 +1722,7 @@ course-module id is not stable enough to hardcode, since it differs between the 
   4. Run the queued `\mod_topomojo\task\bulkdeploy_run` task and reload the page
     - expect: One attempt exists per user
     - expect: Both rows report "In Progress" and show the participant's name
-    - expect: Each row's gamespace cell shows the 32-hex gamespace id the launcher
+    - expect: Each row's gamespace cell shows the 32-character gamespace id the launcher
       recorded, not a placeholder
     - expect: Each attempt's end time is in the future, so the `close_attempts` task will
       not immediately reap it, and the row's end time cell is populated
@@ -1741,7 +1742,8 @@ course-module id is not stable enough to hardcode, since it differs between the 
     - expect: Each usage holds `mojomatch` slots worth more than zero marks, graded by
       `qbehaviour_mojomatch` rather than the usage's preferred behaviour, and the attempt's
       layout names those slots
-    - Pending upstream: the stored launchpoint URL is empty, per 11.1
+    - expect: Each attempt stores the launchpoint URL its registration returned, for its own
+      gamespace (per 11.1, the poll never carries one)
   2. Open the Manage Deployments page
     - expect: Every row offers a View Attempt link pointing at that user's own attempt,
       rather than the "─" an attempt without a question usage renders
@@ -1784,30 +1786,22 @@ enrolment are left as they were.
     - expect: The attempt's grade rises to the overridden mark and the gradebook follows
     - expect: No grade row appears for any user who has no attempt
 
-#### 11.5. Subject ID Length Limit
+#### 11.5. Subject ID for a Long Email Address
 
 **File:** `moodle/tests/plugin-topomojo-bulk-deploy-subject-id.spec.ts`
 
-`payload_builder::build()` sends the part of a user's email address before the `@` as the
-gamespace player's subject id, and TopoMojo stores that in a 36-character column.
+TopoMojo stores a player's subject id in a 36-character column. The plugin used to send the
+part of the user's email address before the `@`, so a longer one failed the deploy with an
+opaque 500. Since mod_topomojo #111 it sends the user's locked OAuth2 `sub` or a UUIDv5 built
+from the site identifier and the Moodle user id, both 36 characters.
 
 **Steps:**
-  1. Seed a participant whose email local part is exactly 36 characters and deploy to them
-    - expect: The deployment row records no error and a 32-hex gamespace id
+  1. Seed a manual-auth participant whose email local part is 64 characters and deploy to them
+    - expect: The deployment row records no error and a 32-character gamespace id
     - expect: An attempt is created
-  2. Seed a participant whose email local part is 37 characters and deploy to them
-    - expect: The deployment row is "failed" with an "HTTP 500" error and no gamespace, so
-      no VM is held
-    - expect: No attempt is created
-    - Pending upstream: nothing checks the length before the request, so TopoMojo rejects
-      it in its database layer and answers 500 with a body naming neither the field nor the
-      limit
-  3. Open the Manage Deployments page
-    - expect: The failed user's row reports status "failed" with "Failed" in its status cell
-      and "─" for its gamespace
-    - expect: The status cell offers a popover carrying the error
-    - Pending upstream: that error is TopoMojo's generic message, so the instructor is told
-      the deploy failed with a 500 and nothing about the address that caused it
+  2. Read the gamespace's players from TopoMojo (`GET /api/players/{id}`)
+    - expect: The only player's subject id is the UUIDv5 of the site identifier and the user
+      id, 36 characters, and not the email address
 
 #### 11.6. Gradebook Item
 
@@ -1833,6 +1827,34 @@ recovered from the stored record; these scenarios drive the real forms to prove 
     - expect: The activity stores 80 — the edit path does honour the form value
     - expect: The gradebook item survives the update, stays of type Value, and follows the
       new maximum
+
+#### 11.7. Manage Deployments Table Paging
+
+**File:** `moodle/tests/plugin-topomojo-manage-table.spec.ts`
+
+The users table is a Moodle flexible_table, so it pages, sorts and filters by initials like
+the course participants page. Nothing is deployed: two seeded participants are enough.
+The bulk-deploy specs seed participants into the same course and can run at the same time,
+so these two are renamed "Qtable Zpage<n>", initials nothing else in the suite uses. A
+parallel run of this spec seeds its own pair under the same names, so the steps below
+hold for however many such users the filter finds.
+
+**Steps:**
+  1. As admin, open Manage Deployments and choose Q in the First name bar, then Z in the
+     Last name bar
+    - expect: Each chosen initial is shown as active
+    - expect: Both seeded participants are listed, and every listed user's stored first and
+      last names start with the chosen initials
+  2. Open it filtered to Q and Z with 1 user per page, sorted by last name
+    - expect: One user row and a paging bar
+    - expect: Page 2 of the paging bar shows another user, with both initials still active
+      and only a Q/Z user listed
+  3. Open it filtered to Q and Z with 1 user per page and follow "Show all <n>"
+    - expect: Both participants are listed, and only Q/Z users
+    - expect: No hidden padding rows: flexible_table pads a page with empty rows up to the
+      page size, so the plugin pages by no more than the user count
+  4. Open it filtered to Q and Z with a page size of 100000000
+    - expect: Both participants are listed and no padding rows are rendered
 
 ### 12. Crucible Activity (mod_crucible)
 

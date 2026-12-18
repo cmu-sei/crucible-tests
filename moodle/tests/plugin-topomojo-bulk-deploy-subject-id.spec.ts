@@ -4,62 +4,86 @@
 // spec: moodle/moodle-test-plan.md
 
 /**
- * The undocumented length ceiling on a bulk-deployed player's subject id.
+ * The subject id a bulk-deployed player is registered under.
  *
- * `payload_builder::build()` sends the part of a user's email address before the
- * `@` as the gamespace player's `subjectId`. TopoMojo stores that in a
- * `varchar(36)` column, so one character more and the gamespace POST fails inside
- * TopoMojo's database layer. The plugin does not check the length, and TopoMojo
- * answers with a generic 500, so the instructor is left with a failed row and
- * nothing that names the cause.
+ * TopoMojo stores a player's `subjectId` in a 36-character column. The plugin used
+ * to send the part of the user's email address before the `@`, so a longer local
+ * part made the gamespace POST fail with an opaque 500. Since mod_topomojo #111,
+ * `player_identity::subject_id()` sends either the user's locked OAuth2 `sub` or a
+ * UUIDv5 built from the site identifier and the Moodle user id. Both are 36
+ * characters, whatever the email address.
  *
- * Both sides of the boundary are exercised, because "36 is fine, 37 is not" is the
- * whole claim. Only the passing side costs a VM, and it is released in teardown.
+ * A seeded participant is a manual-auth user, so it always gets the UUIDv5. The test
+ * gives it an email local part well past 36 characters, deploys to it, and reads the
+ * player back from TopoMojo. It costs one VM, which is released in teardown.
  */
 
-import { test, expect, Services } from '../fixtures';
+import { createHash } from 'crypto';
+import { test, expect } from '../fixtures';
 import {
   cleanupMoodleTopomojoParticipants,
+  connectMoodleDatabase,
   getMoodleTopomojoActivity,
   getMoodleTopomojoAttempts,
   getMoodleTopomojoDeployments,
-  MoodleTopomojoActivity,
   MoodleTopomojoParticipant,
   resolveMoodleLabActivityCmid,
   seedMoodleTopomojoParticipants,
-  TOPOMOJO_SUBJECT_ID_MAX_LENGTH,
 } from '../db-helpers';
 import { queueMoodleTopomojoBulkDeploy, runMoodleAdhocTask } from '../cli-helpers';
-import { deleteGamespace, getTopoMojoAdminToken } from '../../topomojo-helpers';
+import {
+  deleteGamespace,
+  getGamespacePlayers,
+  getTopoMojoAdminToken,
+  TOPOMOJO_ID_PATTERN,
+} from '../../topomojo-helpers';
 
-// Resolved in beforeAll rather than hardcoded: the course-module id differs
-// between the Moodle 5.0 and 5.2 containers and changes whenever the demo course
-// is reseeded.
-let topomojoActivityId: number;
-
-// These tests drive a live TopoMojo: each run registers real gamespaces and holds
-// real VMs. They also share one Moodle instance, so a second browser project would
-// double the VM cost and — where a test borrows an existing account rather than
-// seeding one — race the first project for the same records. One project is enough:
-// what is under test is the plugin's server-side behaviour, not browser rendering.
+// These tests drive a live TopoMojo: each run registers a real gamespace and holds
+// a real VM. One project is enough: what is under test is the plugin's server-side
+// behaviour, not browser rendering.
 test.skip(({ browserName }) => browserName !== 'chromium', 'live-VM test; runs on one project only');
 
 const BULKDEPLOY_TASK = '\\mod_topomojo\\task\\bulkdeploy_run';
 
-test.describe('mod_topomojo bulk deploy subject id length', () => {
-  test.describe.configure({ mode: 'serial', timeout: 10 * 60_000 });
+// Well past TopoMojo's 36-character subject id column.
+const LONG_EMAIL_LOCAL_PART_LENGTH = 64;
 
-  let activity: MoodleTopomojoActivity;
+// player_identity::NAMESPACE_UUID in mod_topomojo.
+const PLAYER_NAMESPACE_UUID = '5c3f0e0a-8d2b-4b7e-9a61-2f4d8c7b1e93';
+
+/** RFC 4122 UUIDv5, the same construction as player_identity::uuid_v5(). */
+function uuidV5(namespace: string, name: string): string {
+  const hash = createHash('sha1')
+    .update(Buffer.from(namespace.replace(/-/g, ''), 'hex'))
+    .update(name)
+    .digest('hex');
+  const version = ((parseInt(hash.slice(12, 16), 16) & 0x0fff) | 0x5000).toString(16).padStart(4, '0');
+  const variant = ((parseInt(hash.slice(16, 20), 16) & 0x3fff) | 0x8000).toString(16).padStart(4, '0');
+  return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-${version}-${variant}-${hash.slice(20, 32)}`;
+}
+
+async function getSiteIdentifier(): Promise<string> {
+  const client = await connectMoodleDatabase();
+  try {
+    const result = await client.query<{ value: string }>(
+      `SELECT value FROM mdl_config WHERE name = 'siteidentifier'`
+    );
+    if (result.rowCount !== 1) {
+      throw new Error('mdl_config has no siteidentifier.');
+    }
+    return result.rows[0].value;
+  } finally {
+    await client.end();
+  }
+}
+
+test.describe('mod_topomojo bulk deploy subject id', () => {
+  test.describe.configure({ timeout: 10 * 60_000 });
+
   let topoToken: string;
   let seeded: MoodleTopomojoParticipant[] = [];
 
-  test.beforeAll(async () => {
-    topomojoActivityId = await resolveMoodleLabActivityCmid('topomojo');
-    topoToken = await getTopoMojoAdminToken();
-    activity = await getMoodleTopomojoActivity(topomojoActivityId);
-  });
-
-  test.afterAll(async () => {
+  test.afterEach(async () => {
     const gamespaceIds = await cleanupMoodleTopomojoParticipants(seeded);
     seeded = [];
     for (const gamespaceId of gamespaceIds) {
@@ -67,72 +91,33 @@ test.describe('mod_topomojo bulk deploy subject id length', () => {
     }
   });
 
-  /** Seeds one participant at a given subject-id length and deploys to them. */
-  async function deployAtLength(length: number): Promise<MoodleTopomojoParticipant> {
-    const [participant] = await seedMoodleTopomojoParticipants(topomojoActivityId, 1, length);
-    seeded.push(participant);
+  test('a long email address deploys under a 36-character subject id', async () => {
+    const cmid = await resolveMoodleLabActivityCmid('topomojo');
+    const activity = await getMoodleTopomojoActivity(cmid);
+    topoToken = await getTopoMojoAdminToken();
 
-    expect(participant.email.split('@')[0]).toHaveLength(length);
+    seeded = await seedMoodleTopomojoParticipants(cmid, 1, LONG_EMAIL_LOCAL_PART_LENGTH);
+    const [participant] = seeded;
+    const localPart = participant.email.split('@')[0];
+    expect(localPart).toHaveLength(LONG_EMAIL_LOCAL_PART_LENGTH);
 
-    queueMoodleTopomojoBulkDeploy(topomojoActivityId, [participant.userId]);
+    queueMoodleTopomojoBulkDeploy(cmid, [participant.userId]);
     runMoodleAdhocTask(BULKDEPLOY_TASK);
-    return participant;
-  }
-
-  test('a subject id at the limit deploys', async () => {
-    const participant = await deployAtLength(TOPOMOJO_SUBJECT_ID_MAX_LENGTH);
 
     const deployments = await getMoodleTopomojoDeployments([activity.instanceId], [participant.userId]);
     expect(deployments).toHaveLength(1);
-    expect(deployments[0].errorMessage, 'a 36-character subject id is accepted').toBeNull();
-    expect(deployments[0].gamespaceId).toMatch(/^[0-9a-f]{32}$/);
+    expect(deployments[0].errorMessage, 'a long email address no longer fails the deploy').toBeNull();
+    expect(deployments[0].gamespaceId).toMatch(TOPOMOJO_ID_PATTERN);
 
     const attempts = await getMoodleTopomojoAttempts(activity.instanceId, [participant.userId]);
     expect(attempts, 'the deploy should have created an attempt').toHaveLength(1);
-  });
 
-  test('a subject id one character over the limit fails with an opaque error', async () => {
-    const participant = await deployAtLength(TOPOMOJO_SUBJECT_ID_MAX_LENGTH + 1);
-
-    const deployments = await getMoodleTopomojoDeployments([activity.instanceId], [participant.userId]);
-    expect(deployments).toHaveLength(1);
-
-    // Pending upstream: nothing checks the length before the POST, so TopoMojo
-    // rejects it in its database layer — Players.SubjectId is varchar(36) — and
-    // answers 500 with a body that names neither the field nor the limit. The
-    // plugin should validate or truncate the subject id, and TopoMojo should treat
-    // an over-long one as a bad request. Asserted as-is so a fix on either side
-    // flips this expectation.
-    expect(deployments[0].status, 'an over-long subject id fails the deploy').toBe('failed');
-    expect(deployments[0].errorMessage).toContain('HTTP 500');
-    expect(deployments[0].gamespaceId, 'no gamespace is created, so no VM is held').toBeNull();
-
-    const attempts = await getMoodleTopomojoAttempts(activity.instanceId, [participant.userId]);
-    expect(attempts, 'a failed deploy should not leave an attempt behind').toHaveLength(0);
-  });
-
-  test('the management page reports the failure but not its cause', async ({ moodleAdminPage: page }) => {
-    const failed = seeded[seeded.length - 1];
-    expect(failed, 'the failing deploy test must have run first').toBeDefined();
-
-    await page.goto(`${Services.Moodle}/mod/topomojo/manage.php?id=${topomojoActivityId}`, {
-      waitUntil: 'domcontentloaded',
-      timeout: 60000,
-    });
-
-    const row = page.locator(`.mod-topomojo-users-table tr[data-userid="${failed.userId}"]`);
-    await expect(row).toHaveAttribute('data-status', 'failed');
-    await expect(row.locator('.cell-status')).toContainText('Failed');
-    await expect(row.locator('.cell-gamespace')).toHaveText('─');
-
-    // The error is offered behind a popover on the status cell, which is the only
-    // place an instructor can see why the deploy failed.
-    const help = row.locator('.cell-status .mod-topomojo-status-help');
-    await expect(help).toHaveCount(1);
-
-    // Pending upstream: what that popover carries is TopoMojo's generic message, so
-    // the instructor is told the deploy failed with a 500 and nothing about the
-    // email address that caused it.
-    await expect(help).toHaveAttribute('data-bs-content', /HTTP 500/);
+    const expectedSubjectId = uuidV5(PLAYER_NAMESPACE_UUID, `${await getSiteIdentifier()}/${participant.userId}`);
+    const players = await getGamespacePlayers(topoToken, deployments[0].gamespaceId!);
+    expect(
+      players.map(player => player.subjectId),
+      'the player is registered under the UUIDv5 subject id, not the email address'
+    ).toEqual([expectedSubjectId]);
+    expect(expectedSubjectId).toHaveLength(36);
   });
 });

@@ -7,10 +7,12 @@ import { Locator, Page } from '@playwright/test';
 import { test, expect, Services } from '../fixtures';
 import {
   cleanupMoodleCrucibleParticipant,
+  cleanupMoodleTopomojoParticipants,
   MoodleCrucibleParticipant,
   MoodleLabModule,
   resolveMoodleLabActivityCmid,
   seedMoodleCrucibleParticipant,
+  seedMoodleTopomojoParticipants,
 } from '../db-helpers';
 
 // The two plugins do not agree on the script name, so the path is built per
@@ -65,68 +67,90 @@ function backgroundColor(locator: Locator): Promise<string> {
 
 test.describe('Moodle plugin manage deployment pages', () => {
   test('Crucible and TopoMojo use matching table headers and extend modal behavior', async ({ moodleAdminPage: page }) => {
-    const consoleErrors: string[] = [];
-    page.on('console', message => {
-      if (message.type() === 'error') {
-        consoleErrors.push(message.text());
+    // TopoMojo's users table is a flexible_table, which shows "Nothing to display"
+    // and no header row when the course has nobody to list, so seed one user.
+    const topomojoParticipants = await seedMoodleTopomojoParticipants(
+      await resolveMoodleLabActivityCmid('topomojo'),
+      1
+    );
+    try {
+      const consoleErrors: string[] = [];
+      page.on('console', message => {
+        if (message.type() === 'error') {
+          consoleErrors.push(message.text());
+        }
+      });
+
+      const headerBackgrounds = new Map<string, string>();
+
+      for (const managePage of managePages) {
+        await openManagePage(page, managePage);
+
+        // The header colour depends on the stack's theme mode, so this compares the
+        // two plugins with each other instead of pinning a literal colour. In dark
+        // mode local_boost_dark paints every table cell one colour with a blanket
+        // !important, header and body alike, and that flat look is accepted. In
+        // light mode each plugin paints its own header (see the check below the loop).
+        const header = page.locator(`${managePage.table} th`).first();
+        await expect(header).toBeVisible();
+        headerBackgrounds.set(managePage.name, await backgroundColor(header));
+
+        await expect(page.locator(`${managePage.table} .cell-status`, { hasText: /^Active$/ })).toHaveCount(0);
+        await expect(page.locator('#schedule-modal-content #scheduledfor-input')).toHaveAttribute(
+          'value',
+          /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/
+        );
+
+        const inProgressRow = page.locator(`${managePage.table} tbody tr[data-status="in progress"]`).first();
+        if (await inProgressRow.count() === 0) {
+          continue;
+        }
+
+        await inProgressRow.locator('.user-checkbox').check();
+        await page.getByRole('button', { name: /Extend Selected/ }).click();
+
+        const dialog = page.locator('.modal-dialog', { hasText: /Extend Selected/ }).last();
+        const intervalInput = dialog.locator('#extend-interval-input');
+        await expect(intervalInput).toBeVisible();
+        await expect(intervalInput).toHaveAttribute('min', '1');
+        await expect(intervalInput).toHaveAttribute('max', /\d+/);
+
+        await intervalInput.fill('12');
+        await intervalInput.press('Enter');
+        await expect(intervalInput).toBeVisible();
+        await expect(intervalInput).toHaveValue('12');
+
+        await dialog.getByRole('button', { name: /Cancel/i }).click();
       }
-    });
 
-    const headerBackgrounds = new Map<string, string>();
-
-    for (const managePage of managePages) {
-      await openManagePage(page, managePage);
-
-      // Asserting a literal colour here does not work. The dev stack sets
-      // data-bs-theme="dark" on <html> server-side while the browser reports
-      // prefers-color-scheme: light, so Playwright's colorScheme option cannot
-      // opt out and the light value both plugins ship is unreachable. Pinning the
-      // dark value instead would encode the palette: Crucible derives its header
-      // from --bs-tertiary-bg and TopoMojo from --bs-gray-800, so the two differ
-      // and both move when the theme changes.
-      //
-      // Nor does the header carry a background of its own in dark mode.
-      // local_boost_dark paints every table cell one colour with a blanket
-      // !important, header and body alike, and that flat look is accepted - so
-      // this checks only what survives: the two plugins agree with each other.
-      const header = page.locator(`${managePage.table} th`).first();
-      await expect(header).toBeVisible();
-      headerBackgrounds.set(managePage.name, await backgroundColor(header));
-
-      await expect(page.locator(`${managePage.table} .cell-status`, { hasText: /^Active$/ })).toHaveCount(0);
-      await expect(page.locator('#schedule-modal-content #scheduledfor-input')).toHaveAttribute(
-        'value',
-        /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/
-      );
-
-      const inProgressRow = page.locator(`${managePage.table} tbody tr[data-status="in progress"]`).first();
-      if (await inProgressRow.count() === 0) {
-        continue;
+      const darkMode = (await page.locator('html').getAttribute('data-bs-theme')) === 'dark';
+      if (darkMode) {
+        expect(
+          new Set(headerBackgrounds.values()).size,
+          `both plugins should use one table header colour, got ${JSON.stringify(Object.fromEntries(headerBackgrounds))}`
+        ).toBe(1);
+      } else {
+        // Pending upstream: in light mode the two headers differ. mod_crucible paints
+        // a literal #f5f5f5, while mod_topomojo falls back to var(--bs-tertiary-bg)
+        // because --topomojo-tertiary-surface is defined only for dark mode. Asserting
+        // the two actual values until one plugin adopts the other's, at which point
+        // this branch should collapse into the single-colour check above.
+        const tertiaryBackground = await page.evaluate(() => {
+          const probe = document.createElement('div');
+          probe.style.backgroundColor = 'var(--bs-tertiary-bg)';
+          document.body.appendChild(probe);
+          const colour = getComputedStyle(probe).backgroundColor;
+          probe.remove();
+          return colour;
+        });
+        expect(headerBackgrounds.get('Crucible')).toBe('rgb(245, 245, 245)');
+        expect(headerBackgrounds.get('TopoMojo')).toBe(tertiaryBackground);
       }
 
-      await inProgressRow.locator('.user-checkbox').check();
-      await page.getByRole('button', { name: /Extend Selected/ }).click();
-
-      const dialog = page.locator('.modal-dialog', { hasText: /Extend Selected/ }).last();
-      const intervalInput = dialog.locator('#extend-interval-input');
-      await expect(intervalInput).toBeVisible();
-      await expect(intervalInput).toHaveAttribute('min', '1');
-      await expect(intervalInput).toHaveAttribute('max', /\d+/);
-
-      await intervalInput.fill('12');
-      await intervalInput.press('Enter');
-      await expect(intervalInput).toBeVisible();
-      await expect(intervalInput).toHaveValue('12');
-
-      await dialog.getByRole('button', { name: /Cancel/i }).click();
+      expect(consoleErrors.filter(error => error.includes('does not conform to the required format'))).toEqual([]);
+    } finally {
+      await cleanupMoodleTopomojoParticipants(topomojoParticipants);
     }
-
-    expect(
-      new Set(headerBackgrounds.values()).size,
-      `both plugins should use one table header colour, got ${JSON.stringify(Object.fromEntries(headerBackgrounds))}`
-    ).toBe(1);
-
-    expect(consoleErrors.filter(error => error.includes('does not conform to the required format'))).toEqual([]);
   });
 
   test.describe('Crucible schedule validation', () => {
