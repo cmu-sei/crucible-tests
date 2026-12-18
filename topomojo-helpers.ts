@@ -472,7 +472,7 @@ export async function getGamespace(token: string, gamespaceId: string): Promise<
   return r.data;
 }
 
-/** A gamespace's players, as TopoMojo stored them (admin-only `GET /api/players/{id}`). */
+/** A gamespace's players, as TopoMojo stored them (`GET /api/players/{id}`). */
 export async function getGamespacePlayers(
   token: string,
   gamespaceId: string
