@@ -15,6 +15,7 @@ import { Page } from '@playwright/test';
 import { test, expect, Services } from '../fixtures';
 import {
   cleanupMoodleTopomojoParticipants,
+  connectMoodleDatabase,
   MoodleTopomojoParticipant,
   resolveMoodleLabActivityCmid,
   seedMoodleTopomojoParticipants,
@@ -22,9 +23,15 @@ import {
 
 const USERS_TABLE = '.mod-topomojo-users-table';
 
-// The seeder names every participant "E2E Deploy<n>", so the initials bars below
-// narrow the table to exactly these users whatever else the course holds.
-const INITIALS = { tifirst: 'E', tilast: 'D' };
+// The seeder names every participant "E2E Deploy<n>", and the bulk-deploy specs seed
+// into the same course and can run alongside this one. The participants are renamed
+// to initials nothing else in the suite uses. Another run of this spec in a parallel
+// worker (--repeat-each, a second shard) seeds its own pair under the same names, so
+// the assertions below hold for however many such users the filter finds.
+const FIRST_INITIAL = 'Q';
+const LAST_INITIAL = 'Z';
+const INITIALS = { tifirst: FIRST_INITIAL, tilast: LAST_INITIAL };
+const SEEDED_NAME = new RegExp(`${FIRST_INITIAL}table ${LAST_INITIAL}page\\d`);
 
 test.describe('mod_topomojo Manage Deployments table', () => {
   // The seeded users are shared Moodle records, so a second project would seed and
@@ -37,6 +44,18 @@ test.describe('mod_topomojo Manage Deployments table', () => {
   test.beforeAll(async () => {
     cmid = await resolveMoodleLabActivityCmid('topomojo');
     participants = await seedMoodleTopomojoParticipants(cmid, 2);
+    const client = await connectMoodleDatabase();
+    try {
+      for (const [index, participant] of participants.entries()) {
+        await client.query('UPDATE mdl_user SET firstname = $1, lastname = $2 WHERE id = $3', [
+          `${FIRST_INITIAL}table`,
+          `${LAST_INITIAL}page${index + 1}`,
+          participant.userId,
+        ]);
+      }
+    } finally {
+      await client.end();
+    }
   });
 
   test.afterAll(async () => {
@@ -54,13 +73,29 @@ test.describe('mod_topomojo Manage Deployments table', () => {
   }
 
   const userRows = (page: Page) => page.locator(`${USERS_TABLE} tbody tr[data-userid]`);
+  const emptyRows = (page: Page) => page.locator(`${USERS_TABLE} tbody tr.emptyrow`);
 
-  test('the initials bars narrow the table to matching users', async ({ moodleAdminPage: page }) => {
-    await open(page, { ...INITIALS, perpage: '20' });
-
-    await expect(userRows(page)).toHaveCount(participants.length);
+  async function expectOwnParticipantsListed(page: Page): Promise<void> {
     for (const participant of participants) {
       await expect(page.locator(`${USERS_TABLE} tr[data-userid="${participant.userId}"]`)).toHaveCount(1);
+    }
+  }
+
+  test('the initials bars narrow the table to matching users', async ({ moodleAdminPage: page }) => {
+    await open(page, { perpage: '5000' });
+
+    // Through the rendered bars, as an instructor would: each choice reloads the page.
+    for (const [bar, initial] of [['firstinitial', FIRST_INITIAL], ['lastinitial', LAST_INITIAL]]) {
+      await Promise.all([
+        page.waitForNavigation({ waitUntil: 'domcontentloaded' }),
+        page.locator(`#${bar}_page-item_${initial} a`).click(),
+      ]);
+      await expect(page.locator(`#${bar}_page-item_${initial}`)).toHaveClass(/active/);
+    }
+
+    await expectOwnParticipantsListed(page);
+    for (const row of await userRows(page).all()) {
+      await expect(row, 'only users with the chosen initials are listed').toContainText(SEEDED_NAME);
     }
   });
 
@@ -81,28 +116,29 @@ test.describe('mod_topomojo Manage Deployments table', () => {
 
     await expect(userRows(page)).toHaveCount(1);
     const second = await userRows(page).first().getAttribute('data-userid');
-    expect(second, 'page 2 shows the other user').not.toBe(first);
-    expect([first, second].sort()).toEqual(participants.map(p => String(p.userId)).sort());
+    expect(second, 'page 2 shows another user').not.toBe(first);
   });
 
   test('Show all lists every user without padding rows', async ({ moodleAdminPage: page }) => {
     await open(page, { ...INITIALS, perpage: '1' });
 
+    // The link names the count, which is this run's pair plus any a parallel run seeded.
     await Promise.all([
       page.waitForNavigation({ waitUntil: 'domcontentloaded' }),
-      page.getByRole('link', { name: new RegExp(`^Show all ${participants.length}$`) }).click(),
+      page.getByRole('link', { name: /^Show all \d+$/ }).click(),
     ]);
 
-    await expect(userRows(page)).toHaveCount(participants.length);
+    await expectOwnParticipantsListed(page);
+    expect(await userRows(page).count()).toBeGreaterThanOrEqual(participants.length);
     // flexible_table pads the last page with hidden rows up to the page size, which
     // for Show all would be thousands. The plugin caps the page at the user count.
-    await expect(page.locator(`${USERS_TABLE} tbody tr.emptyrow`)).toHaveCount(0);
+    await expect(emptyRows(page)).toHaveCount(0);
   });
 
   test('an oversized page size is capped', async ({ moodleAdminPage: page }) => {
     await open(page, { ...INITIALS, perpage: '100000000' });
 
-    await expect(userRows(page)).toHaveCount(participants.length);
-    await expect(page.locator(`${USERS_TABLE} tbody tr.emptyrow`)).toHaveCount(0);
+    await expectOwnParticipantsListed(page);
+    await expect(emptyRows(page)).toHaveCount(0);
   });
 });

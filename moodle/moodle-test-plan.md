@@ -1839,21 +1839,26 @@ recovered from the stored record; these scenarios drive the real forms to prove 
 **File:** `moodle/tests/plugin-topomojo-manage-table.spec.ts`
 
 The users table is a Moodle flexible_table, so it pages, sorts and filters by initials like
-the course participants page. Nothing is deployed: two seeded participants, both named
-"E2E Deploy<n>", are enough, and the initials bars narrow the table to them.
+the course participants page. Nothing is deployed: two seeded participants are enough.
+The bulk-deploy specs seed participants into the same course and can run at the same time,
+so these two are renamed "Qtable Zpage<n>", initials nothing else in the suite uses. A
+parallel run of this spec seeds its own pair under the same names, so the steps below
+hold for however many such users the filter finds.
 
 **Steps:**
-  1. As admin, open Manage Deployments with first name E and last name D chosen in the
-     initials bars
-    - expect: Exactly the two seeded participants are listed
-  2. Open it with 1 user per page, sorted by last name
+  1. As admin, open Manage Deployments and choose Q in the First name bar, then Z in the
+     Last name bar
+    - expect: Each chosen initial is shown as active
+    - expect: Both seeded participants are listed, and every listed user has the chosen
+      initials
+  2. Open it filtered to Q and Z with 1 user per page, sorted by last name
     - expect: One user row and a paging bar
-    - expect: Page 2 of the paging bar shows the other participant
-  3. Open it with 1 user per page and follow "Show all 2"
+    - expect: Page 2 of the paging bar shows another user
+  3. Open it filtered to Q and Z with 1 user per page and follow "Show all <n>"
     - expect: Both participants are listed
     - expect: No hidden padding rows: flexible_table pads a page with empty rows up to the
       page size, so the plugin pages by no more than the user count
-  4. Open it with a page size of 100000000
+  4. Open it filtered to Q and Z with a page size of 100000000
     - expect: Both participants are listed and no padding rows are rendered
 
 ### 12. Crucible Activity (mod_crucible)
