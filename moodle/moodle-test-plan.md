@@ -1693,8 +1693,8 @@ course-module id is not stable enough to hardcode, since it differs between the 
 
 **Steps:**
   1. Register a gamespace directly through TopoMojo's API
-    - expect: Response carries a 32-character id: 32 hex digits, or a tenanted TopoMojo's
-      tenant prefix followed by hex digits
+    - expect: Response carries a 32-character id ending in at least 24 hex digits: all hex,
+      or a tenanted TopoMojo's tenant prefix followed by hex digits
     - expect: Response carries `expirationTime`, which `strtotime()`-equivalent parsing
       accepts and which lands within a minute of the workspace's duration from now —
       this is the field `launcher::resolve_endtime()` prefers over `time() + duration`

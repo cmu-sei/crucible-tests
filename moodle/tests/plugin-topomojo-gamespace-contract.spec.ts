@@ -85,7 +85,7 @@ test.describe('mod_topomojo gamespace API contract', () => {
   });
 
   test('a registered gamespace reports an expiration the plugin can store as endtime', async () => {
-    expect(registered.id).toMatch(/^[0-9a-z]{32}$/);
+    expect(registered.id).toMatch(/^(?=[0-9a-z]{32}$)[0-9a-z]*[0-9a-f]{24}$/);
 
     // resolve_endtime() feeds this straight to PHP strtotime(). TopoMojo emits
     // 7-digit fractional seconds, which is unusual but does parse.
