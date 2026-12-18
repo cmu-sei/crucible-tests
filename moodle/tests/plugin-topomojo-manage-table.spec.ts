@@ -31,12 +31,11 @@ const USERS_TABLE = '.mod-topomojo-users-table';
 const FIRST_INITIAL = 'Q';
 const LAST_INITIAL = 'Z';
 const INITIALS = { tifirst: FIRST_INITIAL, tilast: LAST_INITIAL };
-const SEEDED_NAME = new RegExp(`${FIRST_INITIAL}table ${LAST_INITIAL}page\\d`);
+// A first name starting with Q and a last name starting with Z, in Moodle's "First Last"
+// display, for any user the filter lists, not only the seeded ones.
+const CHOSEN_INITIALS = new RegExp(`(^|\\s)${FIRST_INITIAL}\\S*\\s+${LAST_INITIAL}`, 'i');
 
 test.describe('mod_topomojo Manage Deployments table', () => {
-  // The seeded users are shared Moodle records, so a second project would seed and
-  // clean up its own set against the same course at the same time.
-  test.skip(({ browserName }) => browserName !== 'chromium', 'shared seeded users; runs on one project only');
 
   let cmid: number;
   let participants: MoodleTopomojoParticipant[] = [];
@@ -95,7 +94,7 @@ test.describe('mod_topomojo Manage Deployments table', () => {
 
     await expectOwnParticipantsListed(page);
     for (const row of await userRows(page).all()) {
-      await expect(row, 'only users with the chosen initials are listed').toContainText(SEEDED_NAME);
+      await expect(row, 'only users with the chosen initials are listed').toContainText(CHOSEN_INITIALS);
     }
   });
 
@@ -114,7 +113,11 @@ test.describe('mod_topomojo Manage Deployments table', () => {
       pagingBar.getByRole('link', { name: /Page 2$/ }).click(),
     ]);
 
+    // The page link must carry the filter and page size, not drop back to the full list.
+    await expect(page.locator(`#firstinitial_page-item_${FIRST_INITIAL}`)).toHaveClass(/active/);
+    await expect(page.locator(`#lastinitial_page-item_${LAST_INITIAL}`)).toHaveClass(/active/);
     await expect(userRows(page)).toHaveCount(1);
+    await expect(userRows(page).first()).toContainText(CHOSEN_INITIALS);
     const second = await userRows(page).first().getAttribute('data-userid');
     expect(second, 'page 2 shows another user').not.toBe(first);
   });
@@ -129,7 +132,9 @@ test.describe('mod_topomojo Manage Deployments table', () => {
     ]);
 
     await expectOwnParticipantsListed(page);
-    expect(await userRows(page).count()).toBeGreaterThanOrEqual(participants.length);
+    for (const row of await userRows(page).all()) {
+      await expect(row, 'Show all keeps the initials filter').toContainText(CHOSEN_INITIALS);
+    }
     // flexible_table pads the last page with hidden rows up to the page size, which
     // for Show all would be thousands. The plugin caps the page at the user count.
     await expect(emptyRows(page)).toHaveCount(0);
