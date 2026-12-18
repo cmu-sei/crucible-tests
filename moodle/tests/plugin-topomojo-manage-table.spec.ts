@@ -74,7 +74,9 @@ test.describe('mod_topomojo Manage Deployments table', () => {
   /**
    * Checks every listed user has the chosen initials, read from their stored names
    * rather than the row text, because the filter tests firstname and lastname
-   * separately and the displayed name's format is a site setting.
+   * separately and the displayed name's format is a site setting. A parallel run can
+   * delete its own users between the page render and the query, so only the users
+   * still present are checked.
    */
   async function expectOnlyChosenInitials(page: Page, why: string): Promise<void> {
     const ids = (await userRows(page).evaluateAll(rows => rows.map(row => row.getAttribute('data-userid'))))
@@ -90,7 +92,6 @@ test.describe('mod_topomojo Manage Deployments table', () => {
         expect(user.firstname.toUpperCase().startsWith(FIRST_INITIAL), `${why}: ${user.firstname}`).toBe(true);
         expect(user.lastname.toUpperCase().startsWith(LAST_INITIAL), `${why}: ${user.lastname}`).toBe(true);
       }
-      expect(result.rows, why).toHaveLength(ids.length);
     } finally {
       await client.end();
     }
