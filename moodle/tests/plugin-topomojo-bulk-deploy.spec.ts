@@ -219,15 +219,13 @@ test.describe('mod_topomojo bulk deploy', () => {
         expect(slot.maxMark, 'a slot worth nothing cannot contribute to the grade').toBeGreaterThan(0);
       }
 
-      // Pending upstream: the launchpoint URL is minted only by the register
-      // POST, but create_attempt_for_user() reads it off the poll body, which
-      // never carries it. The stored empty string is not a value to be fixed up
-      // at deploy time — the ticket in that URL expires in 180s, so it cannot be
-      // stored at all and has to be minted when the link is clicked. This
-      // assertion therefore stands even after the fix; what changes is that the
-      // launch paths stop reading the column. See
-      // plugin-topomojo-gamespace-contract.spec.ts.
-      expect(attempt.launchpointUrl ?? '', 'bulk-deployed attempts store no launchpoint URL').toBe('');
+      // Only the register POST carries the launchpoint URL; the poll body never does,
+      // so the launcher keeps the one from registration. Its ticket expires in 180s,
+      // so the link page never uses it as is: launch.php mints a fresh ticket and
+      // keeps only the launch page address. What matters here is that the address
+      // was kept, for this attempt's own gamespace.
+      expect(attempt.launchpointUrl, 'bulk-deployed attempts keep the launch page URL from registration')
+        .toContain(`g=${attempt.eventId}`);
     }
   });
 

@@ -1741,7 +1741,8 @@ course-module id is not stable enough to hardcode, since it differs between the 
     - expect: Each usage holds `mojomatch` slots worth more than zero marks, graded by
       `qbehaviour_mojomatch` rather than the usage's preferred behaviour, and the attempt's
       layout names those slots
-    - Pending upstream: the stored launchpoint URL is empty, per 11.1
+    - expect: Each attempt stores the launchpoint URL its registration returned, for its own
+      gamespace (per 11.1, the poll never carries one)
   2. Open the Manage Deployments page
     - expect: Every row offers a View Attempt link pointing at that user's own attempt,
       rather than the "─" an attempt without a question usage renders
