@@ -31,9 +31,6 @@ const USERS_TABLE = '.mod-topomojo-users-table';
 const FIRST_INITIAL = 'Q';
 const LAST_INITIAL = 'Z';
 const INITIALS = { tifirst: FIRST_INITIAL, tilast: LAST_INITIAL };
-// A first name starting with Q and a last name starting with Z, in Moodle's "First Last"
-// display, for any user the filter lists, not only the seeded ones.
-const CHOSEN_INITIALS = new RegExp(`(^|\\s)${FIRST_INITIAL}\\S*\\s+${LAST_INITIAL}`, 'i');
 
 test.describe('mod_topomojo Manage Deployments table', () => {
 
@@ -74,6 +71,31 @@ test.describe('mod_topomojo Manage Deployments table', () => {
   const userRows = (page: Page) => page.locator(`${USERS_TABLE} tbody tr[data-userid]`);
   const emptyRows = (page: Page) => page.locator(`${USERS_TABLE} tbody tr.emptyrow`);
 
+  /**
+   * Checks every listed user has the chosen initials, read from their stored names
+   * rather than the row text, because the filter tests firstname and lastname
+   * separately and the displayed name's format is a site setting.
+   */
+  async function expectOnlyChosenInitials(page: Page, why: string): Promise<void> {
+    const ids = (await userRows(page).evaluateAll(rows => rows.map(row => row.getAttribute('data-userid'))))
+      .map(Number);
+    expect(ids.length, why).toBeGreaterThan(0);
+    const client = await connectMoodleDatabase();
+    try {
+      const result = await client.query<{ id: string; firstname: string; lastname: string }>(
+        'SELECT id, firstname, lastname FROM mdl_user WHERE id = ANY($1::bigint[])',
+        [ids]
+      );
+      for (const user of result.rows) {
+        expect(user.firstname.toUpperCase().startsWith(FIRST_INITIAL), `${why}: ${user.firstname}`).toBe(true);
+        expect(user.lastname.toUpperCase().startsWith(LAST_INITIAL), `${why}: ${user.lastname}`).toBe(true);
+      }
+      expect(result.rows, why).toHaveLength(ids.length);
+    } finally {
+      await client.end();
+    }
+  }
+
   async function expectOwnParticipantsListed(page: Page): Promise<void> {
     for (const participant of participants) {
       await expect(page.locator(`${USERS_TABLE} tr[data-userid="${participant.userId}"]`)).toHaveCount(1);
@@ -93,9 +115,7 @@ test.describe('mod_topomojo Manage Deployments table', () => {
     }
 
     await expectOwnParticipantsListed(page);
-    for (const row of await userRows(page).all()) {
-      await expect(row, 'only users with the chosen initials are listed').toContainText(CHOSEN_INITIALS);
-    }
+    await expectOnlyChosenInitials(page, 'only users with the chosen initials are listed');
   });
 
   test('a page size smaller than the user count pages the table', async ({ moodleAdminPage: page }) => {
@@ -117,7 +137,7 @@ test.describe('mod_topomojo Manage Deployments table', () => {
     await expect(page.locator(`#firstinitial_page-item_${FIRST_INITIAL}`)).toHaveClass(/active/);
     await expect(page.locator(`#lastinitial_page-item_${LAST_INITIAL}`)).toHaveClass(/active/);
     await expect(userRows(page)).toHaveCount(1);
-    await expect(userRows(page).first()).toContainText(CHOSEN_INITIALS);
+    await expectOnlyChosenInitials(page, 'page 2 keeps the initials filter');
     const second = await userRows(page).first().getAttribute('data-userid');
     expect(second, 'page 2 shows another user').not.toBe(first);
   });
@@ -132,9 +152,7 @@ test.describe('mod_topomojo Manage Deployments table', () => {
     ]);
 
     await expectOwnParticipantsListed(page);
-    for (const row of await userRows(page).all()) {
-      await expect(row, 'Show all keeps the initials filter').toContainText(CHOSEN_INITIALS);
-    }
+    await expectOnlyChosenInitials(page, 'Show all keeps the initials filter');
     // flexible_table pads the last page with hidden rows up to the page size, which
     // for Show all would be thousands. The plugin caps the page at the user count.
     await expect(emptyRows(page)).toHaveCount(0);

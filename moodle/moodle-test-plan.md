@@ -1850,13 +1850,14 @@ hold for however many such users the filter finds.
   1. As admin, open Manage Deployments and choose Q in the First name bar, then Z in the
      Last name bar
     - expect: Each chosen initial is shown as active
-    - expect: Both seeded participants are listed, and every listed user has the chosen
-      initials
+    - expect: Both seeded participants are listed, and every listed user's stored first and
+      last names start with the chosen initials
   2. Open it filtered to Q and Z with 1 user per page, sorted by last name
     - expect: One user row and a paging bar
-    - expect: Page 2 of the paging bar shows another user
+    - expect: Page 2 of the paging bar shows another user, with both initials still active
+      and only a Q/Z user listed
   3. Open it filtered to Q and Z with 1 user per page and follow "Show all <n>"
-    - expect: Both participants are listed
+    - expect: Both participants are listed, and only Q/Z users
     - expect: No hidden padding rows: flexible_table pads a page with empty rows up to the
       page size, so the plugin pages by no more than the user count
   4. Open it filtered to Q and Z with a page size of 100000000
