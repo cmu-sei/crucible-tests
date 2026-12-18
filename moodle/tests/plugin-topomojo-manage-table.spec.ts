@@ -1,0 +1,108 @@
+// Copyright 2026 Carnegie Mellon University. All Rights Reserved.
+// Released under a MIT (SEI)-style license. See LICENSE.md in the project root for license information.
+
+// spec: moodle/moodle-test-plan.md
+
+/**
+ * Paging, initials filtering and page size on mod_topomojo's Manage Deployments table.
+ *
+ * The table is a Moodle flexible_table, so it pages and filters like the course
+ * participants page. Nothing here deploys a lab: the seeded users only need to be
+ * enrolled, which keeps the spec free of TopoMojo and VMs.
+ */
+
+import { Page } from '@playwright/test';
+import { test, expect, Services } from '../fixtures';
+import {
+  cleanupMoodleTopomojoParticipants,
+  MoodleTopomojoParticipant,
+  resolveMoodleLabActivityCmid,
+  seedMoodleTopomojoParticipants,
+} from '../db-helpers';
+
+const USERS_TABLE = '.mod-topomojo-users-table';
+
+// The seeder names every participant "E2E Deploy<n>", so the initials bars below
+// narrow the table to exactly these users whatever else the course holds.
+const INITIALS = { tifirst: 'E', tilast: 'D' };
+
+test.describe('mod_topomojo Manage Deployments table', () => {
+  // Shares seeded users across tests, so one project and one order.
+  test.skip(({ browserName }) => browserName !== 'chromium', 'shared seeded users; runs on one project only');
+  test.describe.configure({ mode: 'serial' });
+
+  let cmid: number;
+  let participants: MoodleTopomojoParticipant[] = [];
+
+  test.beforeAll(async () => {
+    cmid = await resolveMoodleLabActivityCmid('topomojo');
+    participants = await seedMoodleTopomojoParticipants(cmid, 2);
+  });
+
+  test.afterAll(async () => {
+    await cleanupMoodleTopomojoParticipants(participants);
+    participants = [];
+  });
+
+  async function open(page: Page, params: Record<string, string>): Promise<void> {
+    const query = new URLSearchParams({ id: String(cmid), ...params });
+    await page.goto(`${Services.Moodle}/mod/topomojo/manage.php?${query}`, {
+      waitUntil: 'domcontentloaded',
+      timeout: 60000,
+    });
+    await expect(page.getByRole('heading', { name: 'Manage Deployments' })).toBeVisible();
+  }
+
+  const userRows = (page: Page) => page.locator(`${USERS_TABLE} tbody tr[data-userid]`);
+
+  test('the initials bars narrow the table to matching users', async ({ moodleAdminPage: page }) => {
+    await open(page, { ...INITIALS, perpage: '20' });
+
+    await expect(userRows(page)).toHaveCount(participants.length);
+    for (const participant of participants) {
+      await expect(page.locator(`${USERS_TABLE} tr[data-userid="${participant.userId}"]`)).toHaveCount(1);
+    }
+  });
+
+  test('a page size smaller than the user count pages the table', async ({ moodleAdminPage: page }) => {
+    await open(page, { ...INITIALS, perpage: '1', tsort: 'lastname', tdir: '4' });
+
+    await expect(userRows(page)).toHaveCount(1);
+    const first = await userRows(page).first().getAttribute('data-userid');
+
+    // The initials bars use .pagination too; the paging bar is the nav Moodle labels "Page".
+    // flexible_table prints it above and below the table.
+    const pagingBar = page.getByRole('navigation', { name: 'Page', exact: true }).first();
+    await expect(pagingBar).toBeVisible();
+    await Promise.all([
+      page.waitForNavigation({ waitUntil: 'domcontentloaded' }),
+      pagingBar.getByRole('link', { name: /Page 2$/ }).click(),
+    ]);
+
+    await expect(userRows(page)).toHaveCount(1);
+    const second = await userRows(page).first().getAttribute('data-userid');
+    expect(second, 'page 2 shows the other user').not.toBe(first);
+    expect([first, second].sort()).toEqual(participants.map(p => String(p.userId)).sort());
+  });
+
+  test('Show all lists every user without padding rows', async ({ moodleAdminPage: page }) => {
+    await open(page, { ...INITIALS, perpage: '1' });
+
+    await Promise.all([
+      page.waitForNavigation({ waitUntil: 'domcontentloaded' }),
+      page.getByRole('link', { name: new RegExp(`^Show all ${participants.length}$`) }).click(),
+    ]);
+
+    await expect(userRows(page)).toHaveCount(participants.length);
+    // flexible_table pads the last page with hidden rows up to the page size, which
+    // for Show all would be thousands. The plugin caps the page at the user count.
+    await expect(page.locator(`${USERS_TABLE} tbody tr.emptyrow`)).toHaveCount(0);
+  });
+
+  test('an oversized page size is capped', async ({ moodleAdminPage: page }) => {
+    await open(page, { ...INITIALS, perpage: '100000000' });
+
+    await expect(userRows(page)).toHaveCount(participants.length);
+    await expect(page.locator(`${USERS_TABLE} tbody tr.emptyrow`)).toHaveCount(0);
+  });
+});

@@ -1702,9 +1702,8 @@ course-module id is not stable enough to hardcode, since it differs between the 
     - expect: Response carries a launchpoint URL with a one-time ticket (`?t=`)
   2. Poll the same gamespace
     - expect: `expirationTime` and `variant` are unchanged
-    - expect: No launchpoint URL is reported
-    - Pending upstream: only the register POST mints the launchpoint URL, but the
-      launcher reads it off the poll body, so a bulk-deployed attempt stores an empty one
+    - expect: No launchpoint URL is reported, which is why the launcher keeps the one the
+      register POST returned
 
 #### 11.2. Bulk Deploy to Several Users
 
@@ -1833,6 +1832,28 @@ recovered from the stored record; these scenarios drive the real forms to prove 
     - expect: The activity stores 80 — the edit path does honour the form value
     - expect: The gradebook item survives the update, stays of type Value, and follows the
       new maximum
+
+#### 11.7. Manage Deployments Table Paging
+
+**File:** `moodle/tests/plugin-topomojo-manage-table.spec.ts`
+
+The users table is a Moodle flexible_table, so it pages, sorts and filters by initials like
+the course participants page. Nothing is deployed: two seeded participants, both named
+"E2E Deploy<n>", are enough, and the initials bars narrow the table to them.
+
+**Steps:**
+  1. As admin, open Manage Deployments with first name E and last name D chosen in the
+     initials bars
+    - expect: Exactly the two seeded participants are listed
+  2. Open it with 1 user per page, sorted by last name
+    - expect: One user row and a paging bar
+    - expect: Page 2 of the paging bar shows the other participant
+  3. Open it with 1 user per page and follow "Show all 2"
+    - expect: Both participants are listed
+    - expect: No hidden padding rows: flexible_table pads a page with empty rows up to the
+      page size, so the plugin pages by no more than the user count
+  4. Open it with a page size of 100000000
+    - expect: Both participants are listed and no padding rows are rendered
 
 ### 12. Crucible Activity (mod_crucible)
 
