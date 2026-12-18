@@ -19,16 +19,12 @@ import {
   getCasterToken,
   createNestedCasterTemplate,
   deleteCasterTemplate,
-  deleteCasterProjectOfDirectory,
-  getCasterDirectory,
-  getCasterDirectoryFiles,
   downloadMselJson,
   importMselJson,
   getMselCasterCopy,
   captureMselCasterCopy,
   NestedCasterTemplate,
   ROOT_SHARED_FILE,
-  VARIABLES_ONLY_TEMPLATE,
 } from '../../caster-helpers';
 import { setMselIntegrationState, clearMselIntegrationState } from '../../db-helpers';
 
@@ -38,17 +34,15 @@ import { setMselIntegrationState, clearMselIntegrationState } from '../../db-hel
  * directory above it, so the copy holds the chain from the project's root down.
  *
  * The file seeds one Caster project, `root` holding a shared file and `range` below it holding a
- * variables-only template. No test changes it: a copy is read from it, and an import makes a new
- * project, which that test deletes. Each test seeds its own MSELs. Nothing is pushed, so no
- * terraform runs.
+ * variables-only template. No test changes it: the linked directory's files and a copy are read
+ * from it. Each test seeds its own MSELs. Nothing is pushed, so no terraform runs and no copy is
+ * imported into Caster.
  */
 test.describe('Caster Integration Caster Tab', () => {
   let token: string;
-  let casterToken: string;
   let template: NestedCasterTemplate;
   let mselIds: string[] = [];
   let deployedMselIds: string[] = [];
-  let importedDirectoryId: string | undefined;
 
   test.beforeAll(async () => {
     template = await createNestedCasterTemplate(await getCasterToken());
@@ -60,7 +54,6 @@ test.describe('Caster Integration Caster Tab', () => {
 
   test.beforeEach(async () => {
     token = await getBlueprintToken();
-    casterToken = await getCasterToken();
   });
 
   test.afterEach(async () => {
@@ -68,61 +61,72 @@ test.describe('Caster Integration Caster Tab', () => {
       // a MSEL left looking deployed would queue a pull of a Player view that never existed
       for (const id of deployedMselIds) await clearMselIntegrationState(id);
       for (const id of mselIds) await deleteMsel(token, id);
-      await deleteCasterProjectOfDirectory(casterToken, importedDirectoryId);
     } catch (err) {
       console.warn(`Cleanup failed: ${err}`);
     }
     mselIds = [];
     deployedMselIds = [];
-    importedDirectoryId = undefined;
   });
 
   const directoryLabel = () => `${template.projectName} / range`;
   const fileHeader = (page, path: string) => page.locator('mat-expansion-panel-header').filter({ hasText: path });
 
-  test('The Caster tab picks the directory, copies it with the directory above, and deletes the copy', async ({
+  /** Click a source radio, then move the mouse off it, since its tooltip would cover what is clicked next. */
+  async function chooseSource(page, name: 'Link to Caster' | 'Store in Blueprint'): Promise<void> {
+    await page.getByRole('radio', { name }).check();
+    await page.mouse.move(5, 5);
+  }
+
+  /** Open a mat-select and choose an option, waiting for Caster's directory list, which is slow to come back. */
+  async function choose(page, select: string, option: string): Promise<void> {
+    await expect(async () => {
+      await page.locator(`${select} mat-select`).click();
+      await expect(page.getByRole('option', { name: option, exact: true })).toBeVisible({ timeout: 2000 });
+    }).toPass({ timeout: 20000 });
+    await page.getByRole('option', { name: option, exact: true }).click();
+  }
+
+  const filePaths = [`root/${ROOT_SHARED_FILE.name}`, 'range/terraform.tfvars', 'range/variables.tf'];
+
+  test('The Caster tab links a directory with Link and shows its files as Caster has them', async ({
     blueprintAuthenticatedPage: page,
   }) => {
     const msel = await createMsel(token);
     mselIds.push(msel.id);
     await updateMsel(token, msel.id, { usePlayer: true, useCaster: true });
 
-    // 1. Open the Caster section of a MSEL using Caster with no directory
+    // 1. Open the Caster section of a new MSEL using Caster
     await navigateToMselSection(page, msel.id, 'Caster');
 
-    // expect: nothing is stored, and there is no directory to copy
-    await expect(page.getByText('No copy is stored.')).toBeVisible({ timeout: 15000 });
-    await expect(page.getByRole('button', { name: 'Store a Copy Now' })).toBeDisabled();
+    // expect: a new MSEL stores its topology in Blueprint, starting from nothing, and has none yet
+    await expect(page.getByRole('radio', { name: 'Store in Blueprint' })).toBeChecked({ timeout: 15000 });
+    await expect(page.getByText('No copy is stored.')).toBeVisible();
+    await expect(page.locator('.start-from mat-select')).toContainText('-- None --');
+    await expect(page.getByRole('button', { name: 'Create Stored Copy' })).toBeDisabled();
+    await expect(page.getByTitle('Save Changes')).toHaveCount(0);
 
-    // 2. Choose the seeded directory and save
-    await page.locator('.link-select mat-select').click();
-    await page.getByRole('option', { name: directoryLabel(), exact: true }).click();
-    await expect(page.getByText('Changes have not been saved!')).toBeVisible();
-    await page.getByRole('button', { name: 'Save Changes' }).click();
+    // 2. Choose Link to Caster
+    await chooseSource(page, 'Link to Caster');
 
-    // expect: the directory is saved, and the push will deploy it
+    // expect: the directory list, with Link off until a directory is chosen
+    const link = page.getByRole('button', { name: 'Link', exact: true });
+    await expect(link).toBeDisabled();
+
+    // 3. Choose the seeded directory and link it
+    await choose(page, '.link-select', directoryLabel());
+    await expect(link).toBeEnabled();
+    await link.click();
+
+    // expect: the directory is linked, Link is off again, and the push will deploy it
     await expect.poll(async () => (await getMsel(token, msel.id)).casterDirectoryId).toBe(template.directoryId);
+    await expect(link).toBeDisabled();
     await expect(page.getByText('The push creates a workspace in the linked directory.')).toBeVisible();
 
-    // 3. Store a copy now
-    const captured = page.waitForResponse(
-      r => r.url().endsWith(`/api/msels/${msel.id}/caster/export`) && r.request().method() === 'POST'
-    );
-    await page.getByRole('button', { name: 'Store a Copy Now' }).click();
-    expect((await captured).ok()).toBe(true);
-
-    // expect: the copy names its project and the chain down to the directory, and lists the root's
-    // shared file before the directory's own
-    const details = page.locator('.copy-details');
-    await expect(details).toContainText(template.projectName);
-    await expect(details).toContainText('root / range');
-    await expect(details).toContainText(template.directoryId);
-    await expect(fileHeader(page, `root/${ROOT_SHARED_FILE.name}`)).toContainText('shared from above');
-    await expect(page.locator('mat-expansion-panel-header .file-path')).toHaveText([
-      `root/${ROOT_SHARED_FILE.name}`,
-      'range/terraform.tfvars',
-      'range/variables.tf',
-    ]);
+    // expect: the linked directory's files, read from Caster, the root's shared file first; nothing is stored
+    await expect(page.getByRole('heading', { name: 'Caster Files' })).toBeVisible();
+    await expect(page.locator('mat-expansion-panel-header .file-path')).toHaveText(filePaths, { timeout: 15000 });
+    await expect(fileHeader(page, filePaths[0])).toContainText('shared from above');
+    expect((await getMselCasterCopy(token, msel.id)).status).toBe(204);
 
     // 4. Open the directory's template file
     await fileHeader(page, 'range/variables.tf').click();
@@ -130,19 +134,76 @@ test.describe('Caster Integration Caster Tab', () => {
     // expect: its content as it is in Caster
     await expect(page.locator('.file-content')).toContainText('variable "blue_cell" { type = string }');
 
-    // 5. Delete the copy
-    await page.getByRole('button', { name: 'Delete the Copy' }).click();
-    const dialog = page.getByRole('dialog');
-    await expect(dialog).toContainText('Downloading the MSEL file takes a new one from the linked directory.');
-    await dialog.getByRole('button', { name: 'Delete' }).click();
+    // 5. Choose None and unlink the directory
+    await choose(page, '.link-select', '-- None --');
+    await page.getByRole('button', { name: 'Unlink', exact: true }).click();
 
-    // expect: the copy is gone, and the directory stays linked
-    await expect(page.getByText('No copy is stored.')).toBeVisible();
-    expect((await getMselCasterCopy(token, msel.id)).status).toBe(204);
-    expect((await getMsel(token, msel.id)).casterDirectoryId).toBe(template.directoryId);
+    // expect: nothing is linked, so the MSEL stores its topology in Blueprint again
+    await expect.poll(async () => (await getMsel(token, msel.id)).casterDirectoryId ?? null).toBeNull();
+    await expect(page.getByRole('radio', { name: 'Store in Blueprint' })).toBeChecked();
+    await expect(page.getByRole('heading', { name: 'Caster Files' })).toHaveCount(0);
   });
 
-  test('A MSEL file from another Caster carries its copy, and Import into Caster links a new directory', async ({
+  test('Store in Blueprint, chosen over a link, copies the linked directory; Link to Caster deletes the copy', async ({
+    blueprintAuthenticatedPage: page,
+  }) => {
+    const msel = await createMsel(token);
+    mselIds.push(msel.id);
+    await updateMsel(token, msel.id, { usePlayer: true, useCaster: true, casterDirectoryId: template.directoryId });
+
+    // 1. Open the Caster section of a MSEL linking the directory, and choose Store in Blueprint
+    await navigateToMselSection(page, msel.id, 'Caster');
+    await expect(page.getByRole('radio', { name: 'Link to Caster' })).toBeChecked({ timeout: 15000 });
+    await expect(page.locator('mat-expansion-panel-header .file-path')).toHaveText(filePaths, { timeout: 15000 });
+    await chooseSource(page, 'Store in Blueprint');
+
+    // expect: the link ends at once, and Start From offers the directory that was linked
+    await expect.poll(async () => (await getMsel(token, msel.id)).casterDirectoryId ?? null).toBeNull();
+    await expect(page.locator('.start-from mat-select')).toContainText(directoryLabel());
+    await expect(page.getByText('No copy is stored.')).toBeVisible();
+
+    // 2. Create the stored copy
+    await page.getByRole('button', { name: 'Create Stored Copy' }).click();
+
+    // expect: the copy names its project and the chain down to the directory, Start From is gone, and the copy
+    // lists the root's shared file before the directory's own
+    const details = page.locator('.copy-details');
+    await expect(details).toContainText(template.projectName, { timeout: 15000 });
+    await expect(details).toContainText('root / range');
+    await expect(details).toContainText(template.directoryId);
+    await expect(page.locator('.start-from')).toHaveCount(0);
+    await expect(page.locator('mat-expansion-panel-header .file-path')).toHaveText(filePaths);
+    expect((await getMselCasterCopy(token, msel.id)).status).toBe(200);
+    await expect(page.getByText(/push imports the copy into Caster as a new project/i)).toBeVisible();
+
+    // 3. Choose Link to Caster
+    await chooseSource(page, 'Link to Caster');
+
+    // expect: a dialog asks to delete the copy, over the directory list
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('Linking a Caster directory deletes the stored copy of "root / range"');
+    await expect(page.locator('.link-select mat-select')).toBeVisible();
+
+    // 4. Cancel
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+
+    // expect: the copy stays, and is shown again
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole('radio', { name: 'Store in Blueprint' })).toBeChecked();
+    await expect(details).toContainText('root / range');
+
+    // 5. Choose Link to Caster again and delete the copy
+    await chooseSource(page, 'Link to Caster');
+    await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+
+    // expect: the copy is gone, and the directory list is left to choose from
+    await expect(dialog).toHaveCount(0);
+    await expect.poll(async () => (await getMselCasterCopy(token, msel.id)).status).toBe(204);
+    await expect(page.getByRole('radio', { name: 'Link to Caster' })).toBeChecked();
+    await expect(page.locator('.link-select mat-select')).toBeVisible();
+  });
+
+  test('A MSEL file from another Caster carries its copy, which the Caster tab shows as stored', async ({
     blueprintAuthenticatedPage: page,
   }) => {
     const source = await createMsel(token);
@@ -189,35 +250,10 @@ test.describe('Caster Integration Caster Tab', () => {
     await casterRow.getByRole('button', { name: 'Open the Caster tab' }).click();
 
     // expect: the copy, and what the push will do with it
-    await expect(page.getByText(/the push imports the copy into Caster as a new project/)).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText(/push imports the copy into Caster as a new project/i)).toBeVisible({ timeout: 15000 });
     await expect(page.locator('.copy-details')).toContainText('root / range');
-
-    // 5. Import the copy into Caster now
-    await page.getByRole('button', { name: 'Import into Caster' }).click();
-    const dialog = page.getByRole('dialog');
-    await expect(dialog).toContainText(`Create a new Caster project named "${template.projectName}"`);
-    const importResponse = page.waitForResponse(
-      r => r.url().endsWith(`/api/msels/${imported.id}/caster/export/import`) && r.request().method() === 'POST'
-    );
-    await dialog.getByRole('button', { name: 'Import' }).click();
-    const result = await (await importResponse).json();
-    importedDirectoryId = result.casterDirectoryId;
-
-    // expect: the MSEL links a new directory, in a new project, below a copy of root and its file
-    await expect.poll(async () => (await getMsel(token, imported.id)).casterDirectoryId).toBe(importedDirectoryId);
-    expect(importedDirectoryId).not.toBe(template.directoryId);
-    const directory = await getCasterDirectory(casterToken, importedDirectoryId!);
-    expect(directory.name).toBe('range');
-    expect(directory.projectId).not.toBe(template.projectId);
-    // the files arrive whole, both the directory's and the shared file above it
-    expect(await getCasterDirectoryFiles(casterToken, importedDirectoryId!)).toEqual(
-      Object.fromEntries(VARIABLES_ONLY_TEMPLATE.map(f => [f.name, f.content]))
-    );
-    expect(await getCasterDirectoryFiles(casterToken, directory.parentId)).toEqual({
-      [ROOT_SHARED_FILE.name]: ROOT_SHARED_FILE.content,
-    });
-    await expect(page.getByText('The push creates a workspace in the linked directory.')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Import into Caster' })).toBeDisabled();
+    await expect(page.getByRole('radio', { name: 'Store in Blueprint' })).toBeChecked();
+    await expect(page.getByRole('button', { name: 'Import into Caster' })).toHaveCount(0);
   });
 
   test('The Caster tab is read only while the MSEL is deployed', async ({ blueprintAuthenticatedPage: page }) => {
@@ -231,13 +267,14 @@ test.describe('Caster Integration Caster Tab', () => {
     // 1. Open the Caster section of the deployed MSEL
     await navigateToMselSection(page, msel.id, 'Caster');
 
-    // expect: the copy is shown, but neither it nor the directory can change until Remove Integrations
-    await expect(page.locator('.copy-details')).toContainText('root / range', { timeout: 15000 });
+    // expect: the linked directory and its files are shown, but nothing can change until Remove Integrations
+    await expect(page.locator('.link-guid').first()).toHaveText(template.directoryId, { timeout: 15000 });
     await expect(page.getByText(/Both are locked while the integrations are deployed/)).toBeVisible();
-    await expect(page.locator('.link-guid').first()).toHaveText(template.directoryId);
+    await expect(page.locator('mat-expansion-panel-header .file-path')).toHaveText(filePaths, { timeout: 15000 });
+    await expect(page.getByRole('radio', { name: 'Link to Caster' })).toBeDisabled();
+    await expect(page.getByRole('radio', { name: 'Store in Blueprint' })).toBeDisabled();
     await expect(page.locator('.link-select')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Store a Copy Now' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Delete the Copy' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Save Changes' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^(Link|Unlink)$/ })).toHaveCount(0);
+    await expect(page.locator('.start-from')).toHaveCount(0);
   });
 });

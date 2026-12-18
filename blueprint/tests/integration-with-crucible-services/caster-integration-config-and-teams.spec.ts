@@ -86,16 +86,22 @@ test.describe('Caster Integration', () => {
     await expect(casterRow).toContainText('not set');
     await expect(push).toBeDisabled();
 
-    // 3. Open the Caster tab from the Caster row, choose the seeded template's directory and save
+    // 3. Open the Caster tab from the Caster row, choose Link to Caster and link the seeded template's directory
     const directories = await blueprintCall<any[]>(token, '/api/caster/directories');
     expect(directories.ok, directories.text).toBe(true);
     const directory = directories.data.find(d => d.id === template!.directoryId);
     expect(directory, 'the seeded directory is offered').toBeTruthy();
     const label = `${directory.projectName} / ${directory.name}`;
     await casterRow.getByRole('button', { name: 'Open the Caster tab' }).click();
-    await page.locator('.link-select mat-select').click({ timeout: 15000 });
+    await page.getByRole('radio', { name: 'Link to Caster' }).check({ timeout: 15000 });
+    // the radio's tooltip would cover the directory list
+    await page.mouse.move(5, 5);
+    await expect(async () => {
+      await page.locator('.link-select mat-select').click();
+      await expect(page.getByRole('option', { name: label, exact: true })).toBeVisible({ timeout: 2000 });
+    }).toPass({ timeout: 20000 });
     await page.getByRole('option', { name: label, exact: true }).click();
-    await page.getByRole('button', { name: 'Save Changes' }).click();
+    await page.getByRole('button', { name: 'Link', exact: true }).click();
     await expect.poll(async () => (await getMsel(token, msel.id)).casterDirectoryId).toBe(template!.directoryId);
 
     // 4. Go back to the Config tab

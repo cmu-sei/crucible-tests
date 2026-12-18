@@ -406,6 +406,39 @@ export async function createViewApplication(
   return r.data;
 }
 
+export interface PlayerApplicationTemplate {
+  id: string;
+  name: string;
+  url: string;
+}
+
+/**
+ * Create one of Player's own application templates, which Blueprint offers when a planner adds an application. Give
+ * it a unique name, since Player refuses a name that is taken, and pair every call with
+ * {@link deleteApplicationTemplate}.
+ */
+export async function createApplicationTemplate(
+  token: string,
+  template: { name: string; url: string; icon?: string; embeddable?: boolean }
+): Promise<PlayerApplicationTemplate> {
+  const r = await playerCall<PlayerApplicationTemplate>(token, '/api/application-templates', {
+    method: 'POST',
+    body: { embeddable: true, loadInBackground: false, ...template },
+  });
+  if (!r.ok) {
+    throw new Error(`createApplicationTemplate failed for "${template.name}" (${r.status}): ${r.text}`);
+  }
+  return r.data;
+}
+
+/** Delete one of Player's application templates; one already gone is not an error. */
+export async function deleteApplicationTemplate(token: string, id: string): Promise<void> {
+  const r = await playerCall(token, `/api/application-templates/${id}`, { method: 'DELETE' });
+  if (!r.ok && r.status !== 404) {
+    throw new Error(`deleteApplicationTemplate failed for ${id} (${r.status}): ${r.text}`);
+  }
+}
+
 /** Show a view's application to one of its teams, at the given place in the team's order. */
 export async function addApplicationToTeam(
   token: string,

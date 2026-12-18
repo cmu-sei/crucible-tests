@@ -1050,24 +1050,28 @@ Blueprint is a collaborative MSEL (Master Scenario Events List) creation applica
 **File:** `blueprint/tests/integration-with-crucible-services/caster-integration-caster-tab.spec.ts`
 
 **Steps:**
-  1. Open the Caster section of a MSEL using Caster with no directory
-    - expect: 'No copy is stored.' and Store a Copy Now is disabled
-  2. Choose a directory that sits below a root directory holding a shared file, and Save Changes
-    - expect: the directory is saved and 'The push creates a workspace in the linked directory.' is shown
-  3. Store a Copy Now
-    - expect: the copy names its project and 'root / range', and lists 'root/providers.tf' (shared from above) before the directory's own 'range/terraform.tfvars' and 'range/variables.tf'
-  4. Open 'range/variables.tf'
+  1. Open the Caster section of a new MSEL using Caster
+    - expect: Store in Blueprint is chosen, 'No copy is stored.', Start From reads '-- None --' and Create Stored Copy is disabled; there is no Save Changes
+  2. Choose Link to Caster, choose a directory that sits below a root directory holding a shared file, and click Link
+    - expect: Link is disabled until a directory is chosen; the directory is linked and 'The push creates a workspace in the linked directory.' is shown
+    - expect: a Caster Files section lists 'root/providers.tf' (shared from above) before 'range/terraform.tfvars' and 'range/variables.tf', read from Caster; nothing is stored
+  3. Open 'range/variables.tf'
     - expect: its content as it is in Caster
-  5. Delete the Copy and confirm
-    - expect: 'No copy is stored.', and the directory stays linked
-  6. Download the JSON file of a MSEL linked to that directory, and import it as a file from a Caster without the directory
+  4. Choose '-- None --' and click Unlink
+    - expect: nothing is linked and Store in Blueprint is chosen again
+  5. On a MSEL linking the directory, choose Store in Blueprint
+    - expect: the link ends at once and Start From offers the directory that was linked
+  6. Create Stored Copy
+    - expect: the copy names its project, 'root / range' and the directory; Start From is gone; the push imports the copy as a new Caster project
+  7. Choose Link to Caster, Cancel, then choose it again and Delete
+    - expect: the dialog says linking deletes the stored copy, over the directory list; Cancel keeps the copy; Delete removes it and leaves the directory list
+  8. Download the JSON file of a MSEL linked to that directory, and import it as a file from a Caster without the directory
     - expect: the file carries the copy of root and range; the imported MSEL has no directory, and the report says the push imports the copy as a new Caster project
-  7. Open the imported MSEL's Config tab
+  9. Open the imported MSEL's Config tab, then the Caster tab from the Caster row
     - expect: the Caster row reads 'a copy of <project> / root / range, which the push imports as a new Caster project', and Push Integrations is enabled
-  8. Open the Caster tab from the Caster row, Import into Caster and confirm
-    - expect: the MSEL links a new range directory in a new project, below a copy of root holding the shared file
-  9. Open the Caster section of a deployed MSEL with a copy
-    - expect: the copy is shown with 'Both are locked while the integrations are deployed', and there is no directory select, Store a Copy Now, Delete the Copy or Save Changes
+    - expect: the Caster tab shows the copy under Store in Blueprint, with no Import into Caster
+  10. Open the Caster section of a deployed MSEL linking the directory, with a copy
+    - expect: the linked directory and its files are shown with 'Both are locked while the integrations are deployed'; both source choices are disabled, and there is no directory select, Link, Unlink or Start From
 
 #### 12.11. Integration Checkboxes Reflect MSEL Flags
 
@@ -1086,22 +1090,56 @@ Blueprint is a collaborative MSEL (Master Scenario Events List) creation applica
 **Seed:** each test seeds a Player view template: Blue Team (role Observer) showing Range Mail, and Red Team holding briefing.txt.
 
 **Steps:**
-  1. Open the Player section of a MSEL using Player with no template, choose the seeded template and save
-    - expect: nothing is stored; the MSEL's applications and files are editable; Store in Blueprint is disabled
-    - expect: the template is saved; the tab shows its applications (with each team's display order) and files read-only, with no Choose Files
-  2. Store in Blueprint and confirm
-    - expect: the template is set to None and Stored From names it
+  1. Open the Player section of a new MSEL using Player
+    - expect: Store in Blueprint is chosen, Start From reads '-- None --', Create Stored View is disabled, and the MSEL's own lists are open to edit; there is no Save Changes
+  2. Choose Link to Player, choose the seeded template and click Link
+    - expect: Link is disabled until a template is chosen; the template is linked
+    - expect: its contents show read-only in the stored view's panels: Player Applications (Range Mail with its URL and disabled flags), Team Application Order (Blue Team: Range Mail; Red Team: No applications) and Player Files (briefing.txt on Red Team); there is no Choose Files
+  3. Choose '-- None --' and click Unlink
+    - expect: nothing is linked and Store in Blueprint is chosen again
+  4. On a MSEL linking the template, choose Store in Blueprint
+    - expect: the link ends at once; Start From offers the template that was linked; 'No view is stored.' and no panels until a view is stored
+  5. Create Stored View
+    - expect: Stored From names the template; Start From is gone and the panels are shown
     - expect: the MSEL's Blue Team is matched by name and given the Observer role; Red Team is added
     - expect: Range Mail and briefing.txt (on Red Team) are now the MSEL's, and editable; the template in Player is untouched
-  3. On a MSEL with no template, open the Player Files panel, choose notes.txt, give it to BLUE and upload it
+  6. On a MSEL linking the template, choose Store in Blueprint, then '-- None --', and Create Stored View
+    - expect: 'Nothing is copied in'; the MSEL's own empty lists open, and nothing is copied from the template
+  7. On a MSEL storing the template's view, choose Link to Player
+    - expect: a dialog over the template list asks what to delete: Player Applications (1) and Player Files (1) checked, Teams (2) unchecked; the button reads Delete
+  8. Cancel, then choose Link to Player again, uncheck Player Files, check Teams and Delete
+    - expect: Cancel keeps the stored view; checking Teams warns of what else goes with them; the applications and teams are deleted and the file stays
+  9. Go back to Store in Blueprint, choose Link to Player and uncheck everything
+    - expect: the button reads Continue, and nothing is deleted
+  10. Add one of Player's own application templates, whose URL has {viewId} and {teamName}, to a stored view
+    - expect: the dialog lists Player's placeholders as filled in by Player; it saves with no unknown-variable error
+  11. On a MSEL with no template, open the Player Files panel, choose notes.txt, give it to BLUE and upload it
     - expect: the panel starts collapsed, like Player Applications and Team Application Order
     - expect: the file waits staged until a team is chosen, then is listed and stored on Blue Team
-  4. Add RED to the file, rename it to notes-v2, download it, and delete it
+  12. Add RED to the file, rename it to notes-v2, download it, and delete it
     - expect: the file is on both teams; the rename keeps .txt; the download is named notes-v2.txt; the list is empty after the delete
-  5. Push a MSEL linked to the template, with Blue Team (holding the caller) and Green Team
+  13. Push a MSEL linked to the template, with Blue Team (holding the caller) and Green Team
     - expect: the MSEL deploys to a new view, its integration type Clone; the clone has Blue, Green and Red Team, the caller on its Blue Team, and briefing.txt
-  6. Remove the integrations
+  14. Remove the integrations
     - expect: the clone is deleted, and the template keeps its file
+
+#### 12.13. CITE Integration Scoring Model Tab
+
+**File:** `blueprint/tests/integration-with-crucible-services/cite-integration-scoring-model-tab.spec.ts`
+
+**Seed:** each test seeds its own CITE scoring model.
+
+**Steps:**
+  1. Open the Scoring Model section of a new MSEL using CITE
+    - expect: Store in Blueprint is chosen, Start From reads '-- None --' and Create Scoring Model is disabled; there is no Save Changes
+  2. Choose Link to CITE, choose the seeded model and click Link
+    - expect: Link is disabled until a model is chosen; the model is linked and shown read-only under Linked Scoring Model; nothing is stored
+  3. Choose '-- None --' and click Unlink
+    - expect: nothing is linked and Store in Blueprint is chosen again
+  4. On a MSEL linking the model, choose Store in Blueprint and Create Scoring Model
+    - expect: the link ends at once; Start From offers the model that was linked; the MSEL's own copy is created, with no Start From or Replace With left
+  5. Choose Link to CITE, Cancel, then choose it again and Delete
+    - expect: the dialog says linking deletes the MSEL's own model, over the CITE model list; Cancel keeps it; Delete removes it and leaves the CITE model list
 
 ### 13. Real-time Collaboration and SignalR
 

@@ -430,7 +430,7 @@ export async function getMselCasterCopy(token: string, mselId: string) {
   return blueprintCall<any>(token, `/api/msels/${mselId}/caster/export`);
 }
 
-/** Store a copy of the MSEL's linked Caster directory, as Store a Copy Now does. */
+/** Store a copy of the MSEL's linked Caster directory, which stays linked, as a MSEL file download does. */
 export async function captureMselCasterCopy(token: string, mselId: string): Promise<any> {
   const r = await blueprintCall<any>(token, `/api/msels/${mselId}/caster/export`, { method: 'POST' });
   if (!r.ok) throw new Error(`copy the Caster directory of MSEL ${mselId} failed (${r.status}): ${r.text}`);
