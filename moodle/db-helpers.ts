@@ -391,17 +391,6 @@ export interface MoodleTopomojoParticipant {
 }
 
 /**
- * The longest email local part a participant can be given.
- *
- * `payload_builder::build()` sends the part of the address before the `@` as the
- * gamespace player's `subjectId`, and TopoMojo stores that in a `varchar(36)`
- * column. A longer one makes the gamespace POST fail with an opaque
- * `HTTP 500: {"message":"Error"}`, so seeded addresses are deliberately short and
- * must stay that way — matching the (longer) username would break every deploy.
- */
-export const TOPOMOJO_SUBJECT_ID_MAX_LENGTH = 36;
-
-/**
  * Creates disposable, manually-enrolled participants for the course containing a
  * TopoMojo activity. `manage.php` lists every enrolled user regardless of role
  * (`get_enrolled_users` with no capability filter), so an enrolment row is all
@@ -412,10 +401,10 @@ export const TOPOMOJO_SUBJECT_ID_MAX_LENGTH = 36;
  * exist to be selected and bulk-deployed to from an admin session.
  *
  * Each participant gets a real email address, because a user without one is
- * skipped by `launcher::launch_phase()` before any gamespace is requested, and a
- * deliberately short one — see `TOPOMOJO_SUBJECT_ID_MAX_LENGTH`.
+ * skipped by `launcher::launch_phase()` before any gamespace is requested.
  *
- * `emailLocalPartLength` overrides that, for tests about the limit itself.
+ * `emailLocalPartLength` pads the address's local part to a given length, for
+ * tests about long addresses.
  */
 export async function seedMoodleTopomojoParticipants(
   cmid: string | number,
@@ -445,10 +434,9 @@ export async function seedMoodleTopomojoParticipants(
       const username = `__e2e_topomojo_${suffix}`;
       const lastname = `Deploy${index + 1}`;
 
-      // The address is not the username: the username carries the prefix cleanup
-      // is guarded on and is far too long to survive as a subject id, so the local
-      // part is built separately and padded only when a test asks for a specific
-      // length.
+      // The address is built separately from the username, which carries the
+      // prefix cleanup is guarded on, and is padded only when a test asks for a
+      // specific length.
       let localpart = `e2etm${Date.now().toString(36)}${index}`;
       if (emailLocalPartLength !== undefined) {
         localpart = localpart.padEnd(emailLocalPartLength, 'x').slice(0, emailLocalPartLength);

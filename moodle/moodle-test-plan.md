@@ -1786,30 +1786,22 @@ enrolment are left as they were.
     - expect: The attempt's grade rises to the overridden mark and the gradebook follows
     - expect: No grade row appears for any user who has no attempt
 
-#### 11.5. Subject ID Length Limit
+#### 11.5. Subject ID for a Long Email Address
 
 **File:** `moodle/tests/plugin-topomojo-bulk-deploy-subject-id.spec.ts`
 
-`payload_builder::build()` sends the part of a user's email address before the `@` as the
-gamespace player's subject id, and TopoMojo stores that in a 36-character column.
+TopoMojo stores a player's subject id in a 36-character column. The plugin used to send the
+part of the user's email address before the `@`, so a longer one failed the deploy with an
+opaque 500. Since mod_topomojo #111 it sends the user's locked OAuth2 `sub` or a UUIDv5 built
+from the site identifier and the Moodle user id, both 36 characters.
 
 **Steps:**
-  1. Seed a participant whose email local part is exactly 36 characters and deploy to them
+  1. Seed a manual-auth participant whose email local part is 64 characters and deploy to them
     - expect: The deployment row records no error and a 32-character gamespace id
     - expect: An attempt is created
-  2. Seed a participant whose email local part is 37 characters and deploy to them
-    - expect: The deployment row is "failed" with an "HTTP 500" error and no gamespace, so
-      no VM is held
-    - expect: No attempt is created
-    - Pending upstream: nothing checks the length before the request, so TopoMojo rejects
-      it in its database layer and answers 500 with a body naming neither the field nor the
-      limit
-  3. Open the Manage Deployments page
-    - expect: The failed user's row reports status "failed" with "Failed" in its status cell
-      and "─" for its gamespace
-    - expect: The status cell offers a popover carrying the error
-    - Pending upstream: that error is TopoMojo's generic message, so the instructor is told
-      the deploy failed with a 500 and nothing about the address that caused it
+  2. Read the gamespace's players from TopoMojo (`GET /api/players/{id}`)
+    - expect: The only player's subject id is the UUIDv5 of the site identifier and the user
+      id, 36 characters, and not the email address
 
 #### 11.6. Gradebook Item
 

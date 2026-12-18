@@ -472,6 +472,18 @@ export async function getGamespace(token: string, gamespaceId: string): Promise<
   return r.data;
 }
 
+/** A gamespace's players, as TopoMojo stored them (admin-only `GET /api/players/{id}`). */
+export async function getGamespacePlayers(
+  token: string,
+  gamespaceId: string
+): Promise<{ subjectId: string; subjectName: string }[]> {
+  const r = await tmCall<{ subjectId: string; subjectName: string }[]>(token, `/api/players/${gamespaceId}`);
+  if (!r.ok || !Array.isArray(r.data)) {
+    throw new Error(`getGamespacePlayers(${gamespaceId}) failed (${r.status}): ${r.text}`);
+  }
+  return r.data;
+}
+
 /**
  * Tears a gamespace down and releases its VMs. Tolerates 404 so teardown is
  * safe to call unconditionally.
