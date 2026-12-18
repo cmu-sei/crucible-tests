@@ -16,7 +16,7 @@
  *  - `variant` is present and 0-based — the plugin stores `variant + 1`, and a
  *    wrong value grades an attempt against another variant's questions.
  *  - `launchpointUrl` is minted only by the POST. The GET always reports null,
- *    which is what the launcher currently reads.
+ *    so the launcher keeps the one from the POST.
  */
 
 import { test, expect } from '../fixtures';
@@ -117,20 +117,12 @@ test.describe('mod_topomojo gamespace API contract', () => {
     expect(Number.isNaN(Date.parse(polled.expirationTime!))).toBe(false);
     expect(polled.variant).toBe(registered.variant);
 
-    // Pending upstream: launcher::create_attempt_for_user() reads
-    // $gamespace->launchpointUrl off this poll body, but only the register POST
-    // mints one, on the in-flight response object. It is never persisted, so the
-    // GET always reports null and every bulk-deployed attempt stores an empty
-    // launchpointurl.
-    //
-    // Note the fix is NOT to carry the URL through from the register response:
-    // the ticket it embeds is cached with a 180s sliding expiration, so a URL
-    // written by a cron task is dead minutes later whichever response it came
-    // from. It has to be minted at click time by re-registering with the
-    // student's subjectId, which returns their existing gamespace with a fresh
-    // ticket. What this test pins is the contract that forces that — the POST is
-    // the only source of the field, and the poll the launcher actually reads is
-    // not. Asserted as-is so a mint-on-demand fix flips the second expectation.
+    // Only the register POST mints a launchpoint URL; it is never persisted, so the
+    // poll always reports null. The launcher therefore keeps the URL from the POST.
+    // Its ticket is cached with a 180s sliding expiration, so the plugin never sends
+    // a student to it as is: launch.php keeps only the launch page address and mints
+    // a fresh ticket through TopoMojo's gamespace ticket route when the link is
+    // clicked. What this test pins is the contract that requires both halves.
     expect(registered.launchpointUrl, 'register response mints the launchpoint URL').toContain('?t=');
     expect(polled.launchpointUrl ?? null, 'poll response omits the launchpoint URL').toBeNull();
   });
