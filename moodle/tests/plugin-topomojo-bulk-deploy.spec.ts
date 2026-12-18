@@ -162,7 +162,7 @@ test.describe('mod_topomojo bulk deploy', () => {
 
       // The gamespace column shows what the launcher recorded, not a placeholder.
       await expect(row.locator('.cell-gamespace')).toHaveText(attempt!.eventId!);
-      expect(attempt!.eventId, 'attempt should carry the gamespace id').toMatch(/^[0-9a-f]{32}$/);
+      expect(attempt!.eventId, 'attempt should carry the gamespace id').toMatch(/^[0-9a-z]{32}$/);
 
       // resolve_endtime() must produce a future timestamp: close_attempts reaps
       // anything whose endtime has passed, so 0 or null would kill the attempt on

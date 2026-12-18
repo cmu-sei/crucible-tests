@@ -1693,7 +1693,8 @@ course-module id is not stable enough to hardcode, since it differs between the 
 
 **Steps:**
   1. Register a gamespace directly through TopoMojo's API
-    - expect: Response carries a 32-hex id
+    - expect: Response carries a 32-character id: 32 hex digits, or a tenanted TopoMojo's
+      tenant prefix followed by hex digits
     - expect: Response carries `expirationTime`, which `strtotime()`-equivalent parsing
       accepts and which lands within a minute of the workspace's duration from now —
       this is the field `launcher::resolve_endtime()` prefers over `time() + duration`
@@ -1720,7 +1721,7 @@ course-module id is not stable enough to hardcode, since it differs between the 
   4. Run the queued `\mod_topomojo\task\bulkdeploy_run` task and reload the page
     - expect: One attempt exists per user
     - expect: Both rows report "In Progress" and show the participant's name
-    - expect: Each row's gamespace cell shows the 32-hex gamespace id the launcher
+    - expect: Each row's gamespace cell shows the 32-character gamespace id the launcher
       recorded, not a placeholder
     - expect: Each attempt's end time is in the future, so the `close_attempts` task will
       not immediately reap it, and the row's end time cell is populated
@@ -1792,7 +1793,7 @@ gamespace player's subject id, and TopoMojo stores that in a 36-character column
 
 **Steps:**
   1. Seed a participant whose email local part is exactly 36 characters and deploy to them
-    - expect: The deployment row records no error and a 32-hex gamespace id
+    - expect: The deployment row records no error and a 32-character gamespace id
     - expect: An attempt is created
   2. Seed a participant whose email local part is 37 characters and deploy to them
     - expect: The deployment row is "failed" with an "HTTP 500" error and no gamespace, so

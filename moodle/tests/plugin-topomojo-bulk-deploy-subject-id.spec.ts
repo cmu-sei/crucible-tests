@@ -85,7 +85,7 @@ test.describe('mod_topomojo bulk deploy subject id length', () => {
     const deployments = await getMoodleTopomojoDeployments([activity.instanceId], [participant.userId]);
     expect(deployments).toHaveLength(1);
     expect(deployments[0].errorMessage, 'a 36-character subject id is accepted').toBeNull();
-    expect(deployments[0].gamespaceId).toMatch(/^[0-9a-f]{32}$/);
+    expect(deployments[0].gamespaceId).toMatch(/^[0-9a-z]{32}$/);
 
     const attempts = await getMoodleTopomojoAttempts(activity.instanceId, [participant.userId]);
     expect(attempts, 'the deploy should have created an attempt').toHaveLength(1);
