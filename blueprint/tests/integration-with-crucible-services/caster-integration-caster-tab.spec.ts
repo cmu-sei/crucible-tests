@@ -23,6 +23,8 @@ import {
   importMselJson,
   getMselCasterCopy,
   captureMselCasterCopy,
+  deleteCasterProjectOfDirectory,
+  pushIntegrations,
   NestedCasterTemplate,
   ROOT_SHARED_FILE,
 } from '../../caster-helpers';
@@ -35,14 +37,16 @@ import { setMselIntegrationState, clearMselIntegrationState } from '../../db-hel
  *
  * The file seeds one Caster project, `root` holding a shared file and `range` below it holding a
  * variables-only template. No test changes it: the linked directory's files and a copy are read
- * from it. Each test seeds its own MSELs. Nothing is pushed, so no terraform runs and no copy is
- * imported into Caster.
+ * from it. Each test seeds its own MSELs. Nothing is pushed, so no terraform runs. One test creates
+ * a Caster directory from a copy, with Create Caster Directory, and deletes its project after.
  */
 test.describe('Caster Integration Caster Tab', () => {
   let token: string;
   let template: NestedCasterTemplate;
   let mselIds: string[] = [];
   let deployedMselIds: string[] = [];
+  // directories Create Caster Directory made, whose projects are deleted after each test
+  let createdDirectoryIds: string[] = [];
 
   test.beforeAll(async () => {
     template = await createNestedCasterTemplate(await getCasterToken());
@@ -61,11 +65,14 @@ test.describe('Caster Integration Caster Tab', () => {
       // a MSEL left looking deployed would queue a pull of a Player view that never existed
       for (const id of deployedMselIds) await clearMselIntegrationState(id);
       for (const id of mselIds) await deleteMsel(token, id);
+      const casterToken = createdDirectoryIds.length ? await getCasterToken() : '';
+      for (const id of createdDirectoryIds) await deleteCasterProjectOfDirectory(casterToken, id);
     } catch (err) {
       console.warn(`Cleanup failed: ${err}`);
     }
     mselIds = [];
     deployedMselIds = [];
+    createdDirectoryIds = [];
   });
 
   const directoryLabel = () => `${template.projectName} / range`;
@@ -174,7 +181,8 @@ test.describe('Caster Integration Caster Tab', () => {
     await expect(page.locator('.start-from')).toHaveCount(0);
     await expect(page.locator('mat-expansion-panel-header .file-path')).toHaveText(filePaths);
     expect((await getMselCasterCopy(token, msel.id)).status).toBe(200);
-    await expect(page.getByText(/push imports the copy into Caster as a new project/i)).toBeVisible();
+    await expect(page.getByText(/create the Caster directory from this copy before pushing or launching/)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Create Caster Directory' })).toBeEnabled();
 
     // 3. Choose Link to Caster
     await chooseSource(page, 'Link to Caster');
@@ -203,7 +211,7 @@ test.describe('Caster Integration Caster Tab', () => {
     await expect(page.locator('.link-select mat-select')).toBeVisible();
   });
 
-  test('A MSEL file from another Caster carries its copy, which the Caster tab shows as stored', async ({
+  test('A MSEL file from another Caster carries its copy, which Create Caster Directory creates in Caster before a push', async ({
     blueprintAuthenticatedPage: page,
   }) => {
     const source = await createMsel(token);
@@ -226,11 +234,17 @@ test.describe('Caster Integration Caster Tab', () => {
     const imported = report.msel;
     mselIds.push(imported.id);
 
-    // expect: the directory is dropped and the report says the push imports the copy instead
+    // expect: the directory is dropped and the report says to create the copy in Caster before pushing
     expect(imported.casterDirectoryId).toBeNull();
     const change = report.changes.find((c: { field: string }) => c.field === 'casterDirectoryId');
     expect(change?.message).toContain(`"${template.projectName}"`);
-    expect(change?.message).toContain('as a new Caster project');
+    expect(change?.message).toContain('use Create Caster Directory on the Caster tab');
+
+    // expect: a push is refused, since a push deploys only a linked directory and never imports a copy
+    const push = await pushIntegrations(token, imported.id);
+    expect(push.status).toBe(409);
+    expect(push.text).toContain('has only a copy of its Caster directory');
+    expect((await getMsel(token, imported.id)).casterDirectoryId ?? null).toBeNull();
 
     // 3. Open the imported MSEL's Config tab
     await navigateToMsel(page, imported.id);
@@ -238,22 +252,44 @@ test.describe('Caster Integration Caster Tab', () => {
       has: page.locator('mat-checkbox').filter({ hasText: /^\s*Caster\s*$/ }),
     });
 
-    // expect: the Caster row says the push imports the copy, and Push is not held for a directory
-    await expect(casterRow).toContainText(
-      `a copy of ${template.projectName} / root / range, which the push imports as a new Caster project`,
-      { timeout: 15000 }
-    );
-    await expect(page.getByText(/Select the Caster directory to deploy/)).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Push Integrations' })).toBeEnabled();
+    // expect: the Caster row says the copy is not yet in Caster, and Push is held until it is
+    await expect(casterRow).toContainText(`a copy of ${template.projectName} / root / range, not yet created in Caster`, {
+      timeout: 15000,
+    });
+    await expect(
+      page.getByText('Use Create Caster Directory on the Caster tab to create the stored copy in Caster before pushing.')
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Push Integrations' })).toBeDisabled();
 
     // 4. Open the Caster tab from the Caster row
     await casterRow.getByRole('button', { name: 'Open the Caster tab' }).click();
 
-    // expect: the copy, and what the push will do with it
-    await expect(page.getByText(/push imports the copy into Caster as a new project/i)).toBeVisible({ timeout: 15000 });
-    await expect(page.locator('.copy-details')).toContainText('root / range');
+    // expect: the stored copy, with Create Caster Directory
+    await expect(page.locator('.copy-details')).toContainText('root / range', { timeout: 15000 });
     await expect(page.getByRole('radio', { name: 'Store in Blueprint' })).toBeChecked();
-    await expect(page.getByRole('button', { name: 'Import into Caster' })).toHaveCount(0);
+    const create = page.getByRole('button', { name: 'Create Caster Directory' });
+    await expect(create).toBeEnabled();
+
+    // 5. Click Create Caster Directory, and Create in the dialog
+    await create.click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText(
+      `Create the project "${template.projectName}" with the directory "root / range" in Caster, as you`
+    );
+    await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+
+    // expect: a new Caster project holds the copy, and the MSEL links its directory
+    await expect.poll(async () => (await getMsel(token, imported.id)).casterDirectoryId ?? null, { timeout: 30000 }).not.toBeNull();
+    const directoryId = (await getMsel(token, imported.id)).casterDirectoryId;
+    createdDirectoryIds.push(directoryId);
+    expect(directoryId).not.toBe(template.directoryId);
+
+    // expect: the tab moves to the link, and shows the new directory's files as Caster has them
+    await expect(page.getByRole('radio', { name: 'Link to Caster' })).toBeChecked({ timeout: 15000 });
+    await expect(page.getByRole('heading', { name: 'Caster Files' })).toBeVisible();
+    await expect(page.locator('mat-expansion-panel-header .file-path')).toHaveText(filePaths, { timeout: 15000 });
+    await expect(page.getByText('The push creates a workspace in the linked directory.')).toBeVisible();
+    await expect(create).toHaveCount(0);
   });
 
   test('The Caster tab is read only while the MSEL is deployed', async ({ blueprintAuthenticatedPage: page }) => {

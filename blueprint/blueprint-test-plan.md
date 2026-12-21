@@ -1062,15 +1062,19 @@ Blueprint is a collaborative MSEL (Master Scenario Events List) creation applica
   5. On a MSEL linking the directory, choose Store in Blueprint
     - expect: the link ends at once and Start From offers the directory that was linked
   6. Create Stored Copy
-    - expect: the copy names its project, 'root / range' and the directory; Start From is gone; the push imports the copy as a new Caster project
+    - expect: the copy names its project, 'root / range' and the directory; Start From is gone; the tab says to create the Caster directory from the copy before pushing or launching, and Create Caster Directory is enabled
   7. Choose Link to Caster, Cancel, then choose it again and Delete
     - expect: the dialog says linking deletes the stored copy, over the directory list; Cancel keeps the copy; Delete removes it and leaves the directory list
   8. Download the JSON file of a MSEL linked to that directory, and import it as a file from a Caster without the directory
-    - expect: the file carries the copy of root and range; the imported MSEL has no directory, and the report says the push imports the copy as a new Caster project
+    - expect: the file carries the copy of root and range; the imported MSEL has no directory, and the report says to use Create Caster Directory before pushing
+    - expect: a push of the imported MSEL is refused with 409, since a push deploys only a linked directory
   9. Open the imported MSEL's Config tab, then the Caster tab from the Caster row
-    - expect: the Caster row reads 'a copy of <project> / root / range, which the push imports as a new Caster project', and Push Integrations is enabled
-    - expect: the Caster tab shows the copy under Store in Blueprint, with no Import into Caster
-  10. Open the Caster section of a deployed MSEL linking the directory, with a copy
+    - expect: the Caster row reads 'a copy of <project> / root / range, not yet created in Caster', the Config tab says to use Create Caster Directory, and Push Integrations is disabled
+    - expect: the Caster tab shows the copy under Store in Blueprint, with Create Caster Directory enabled
+  10. Click Create Caster Directory, and Create in the dialog
+    - expect: the dialog names the project and 'root / range'; a new Caster project holds the copy and the MSEL links its directory
+    - expect: Link to Caster is chosen, and Caster Files lists the new directory's files
+  11. Open the Caster section of a deployed MSEL linking the directory, with a copy
     - expect: the linked directory and its files are shown with 'Both are locked while the integrations are deployed'; both source choices are disabled, and there is no directory select, Link, Unlink or Start From
 
 #### 12.11. Integration Checkboxes Reflect MSEL Flags
