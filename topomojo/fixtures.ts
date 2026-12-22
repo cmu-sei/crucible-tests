@@ -1,8 +1,8 @@
 // Copyright 2026 Carnegie Mellon University. All Rights Reserved.
 // Released under a MIT (SEI)-style license. See LICENSE.md in the project root for license information.
 
-import { test as base, Locator, Page } from '@playwright/test';
-import { Services, serviceUrlPattern, oidcStorageKey, authenticateWithKeycloak, waitForFirstVisible, ensureAuthenticatedShell } from '../shared-fixtures';
+import { Locator, Page } from '@playwright/test';
+import { base, Services, serviceUrlPattern, oidcStorageKey, authenticateWithKeycloak, waitForFirstVisible, ensureAuthenticatedShell } from '../shared-fixtures';
 import { freshAuthStatePath } from '../auth-state';
 import { authStatePath } from '../auth-paths';
 

@@ -1,7 +1,7 @@
 // Copyright 2026 Carnegie Mellon University. All Rights Reserved.
 // Released under a MIT (SEI)-style license. See LICENSE.md in the project root for license information.
 
-import { test as base, expect as baseExpect, Page, Locator } from '@playwright/test';
+import { test as playwrightBase, expect as baseExpect, Browser, BrowserContext, Page, Locator } from '@playwright/test';
 import { loadCrucibleEnv } from './load-env';
 import { refreshAppAuthState, savedSessionState, stateMtime } from './auth-state';
 
@@ -679,6 +679,52 @@ export function requireAppSources(condition: unknown, reason: string): void {
 
   base.skip(true, reason);
 }
+
+/**
+ * Keep WebKit able to open the apps' plain-http URLs after it has shown a Keycloak page.
+ *
+ * Keycloak sends HSTS with its static files whatever the realm's own setting is.
+ * WebKit applies HSTS to `localhost` on every port, so once a login page has loaded it
+ * upgrades `http://localhost:4310` to https and the navigation fails with a TLS
+ * handshake error. Chromium and Firefox don't apply HSTS to localhost.
+ */
+async function dropKeycloakHsts(context: BrowserContext): Promise<void> {
+  const origin = new URL(Services.Keycloak).origin;
+  await context.route(
+    (url) => url.origin === origin && url.pathname.includes('/resources/'),
+    async (route) => {
+      try {
+        const response = await route.fetch();
+        const { 'strict-transport-security': _hsts, ...headers } = response.headers();
+        await route.fulfill({ response, headers });
+      } catch {
+        // The page moved on or the test ended while the file was loading.
+        await route.abort().catch(() => {});
+      }
+    }
+  );
+}
+
+/**
+ * Playwright's `test`, which every app's fixtures extend. On WebKit each context,
+ * including one a spec opens itself, ignores Keycloak's HSTS.
+ */
+export const base = playwrightBase.extend<{}, { browser: Browser }>({
+  browser: [
+    async ({ browser, browserName }, use) => {
+      if (browserName === 'webkit') {
+        const newContext = browser.newContext.bind(browser);
+        browser.newContext = async (options) => {
+          const context = await newContext(options);
+          await dropKeycloakHsts(context);
+          return context;
+        };
+      }
+      await use(browser);
+    },
+    { scope: 'worker' },
+  ],
+});
 
 /**
  * Extended test with common fixtures

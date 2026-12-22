@@ -1,8 +1,9 @@
 // Copyright 2026 Carnegie Mellon University. All Rights Reserved.
 // Released under a MIT (SEI)-style license. See LICENSE.md in the project root for license information.
 
-import { test as base, Locator, Page, WorkerInfo, expect } from '@playwright/test';
+import { Locator, Page, WorkerInfo, expect } from '@playwright/test';
 import {
+  base,
   Services,
   serviceUrlPattern,
   oidcStorageKey,
@@ -1013,32 +1014,31 @@ export async function setCasterTheme(page: Page, theme: CasterTheme): Promise<vo
 
   const themeValue = theme === 'dark' ? 'dark-theme' : 'light-theme';
 
-  // Write the theme preference to localStorage
-  await page.evaluate(
-    ({ key, themeValue }) => {
-      const existing = localStorage.getItem(key);
-      let state = existing ? JSON.parse(existing) : {};
+  // The app saves its own state about a second after it changes, which can overwrite this
+  // write before the reload reads it, so write and reload again if the theme did not take.
+  await expect(async () => {
+    await page.evaluate(
+      ({ key, themeValue }) => {
+        const existing = localStorage.getItem(key);
+        const state = existing ? JSON.parse(existing) : {};
 
-      // Update both auth and currentUser theme fields
-      if (!state.auth) state.auth = {};
-      state.auth.theme = themeValue;
+        // Update both auth and currentUser theme fields
+        if (!state.auth) state.auth = {};
+        state.auth.theme = themeValue;
 
-      if (!state.currentUser) state.currentUser = {};
-      state.currentUser.theme = themeValue;
+        if (!state.currentUser) state.currentUser = {};
+        state.currentUser.theme = themeValue;
 
-      localStorage.setItem(key, JSON.stringify(state));
-    },
-    { key: 'akita-project-ui', themeValue },
-  );
+        localStorage.setItem(key, JSON.stringify(state));
+      },
+      { key: 'akita-project-ui', themeValue }
+    );
 
-  // Reload to apply the persisted theme
-  await page.reload();
-
-  // Wait for app shell to load
-  await page.locator('app-root').waitFor({ state: 'attached', timeout: 15000 });
-
-  // Poll until the theme state matches what was requested
-  await expect.poll(() => casterIsDarkTheme(page), { timeout: 10000 }).toBe(want);
+    // Reload to apply the persisted theme
+    await page.reload();
+    await page.locator('app-root').waitFor({ state: 'attached', timeout: 15000 });
+    await expect.poll(() => casterIsDarkTheme(page), { timeout: 5000 }).toBe(want);
+  }).toPass({ timeout: 25000 });
 }
 
 /**

@@ -103,7 +103,10 @@ test.describe('Workspaces Management › View Workspace Topology', () => {
     await deleteCasterProjectPageFree(projectId);
   });
 
-  for (const theme of CASTER_THEMES) {
+  /** A tooltip by its text: on WebKit the one from the last click can still be closing. */
+const tooltip = (page: Page, text: string) => page.locator('mat-tooltip-component').filter({ hasText: text });
+
+for (const theme of CASTER_THEMES) {
     test.describe(`${theme} theme`, () => {
 
       test('View Workspace Topology', async ({ casterAuthenticatedPage: page }, testInfo) => {
@@ -129,7 +132,7 @@ test.describe('Workspaces Management › View Workspace Topology', () => {
 
         // expect: the legend explains itself
         await view.locator('.legend-item', { hasText: 'replace' }).hover();
-        await expect(page.locator('mat-tooltip-component')).toHaveText('Applying this plan destroys it and builds it again');
+        await expect(tooltip(page, 'Applying this plan destroys it and builds it again')).toBeVisible();
 
         // 2. Click the router
         const router = 'module.fw_edge.proxmox_virtual_environment_vm.vm';
@@ -159,9 +162,7 @@ test.describe('Workspaces Management › View Workspace Topology', () => {
         // expect: the topology fills the screen, and its tooltips still show
         await expect.poll(() => page.evaluate(() => document.fullscreenElement?.className)).toBe('topology');
         await view.locator('.legend-item', { hasText: 'external' }).hover();
-        await expect(page.locator('mat-tooltip-component')).toHaveText(
-          'A network this workspace connects machines to but does not create'
-        );
+        await expect(tooltip(page, 'A network this workspace connects machines to but does not create')).toBeVisible();
 
         // 4. Leave full screen
         await view.getByRole('button', { name: 'Exit full screen' }).click();
@@ -219,9 +220,7 @@ test.describe('Workspaces Management › View Workspace Topology', () => {
       await expect(view.getByText('Plan from 2026-10-13 17:00 · Failed')).toBeVisible({ timeout: 10000 });
       await expect(view.locator('.legend')).toContainText('not created');
       await view.locator('.legend-item', { hasText: 'not created' }).hover();
-      await expect(page.locator('mat-tooltip-component')).toHaveText(
-        'The plan creates it, but the apply failed before it did'
-      );
+      await expect(tooltip(page, 'The plan creates it, but the apply failed before it did')).toBeVisible();
       await expect
         .poll(() => view.locator('.graph').evaluate((c: any) => c._cyreg?.cy?.nodes('[?notCreated]').length ?? -1))
         .toBe(2);

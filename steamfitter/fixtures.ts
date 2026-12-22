@@ -1,9 +1,10 @@
 // Copyright 2026 Carnegie Mellon University. All Rights Reserved.
 // Released under a MIT (SEI)-style license. See LICENSE.md in the project root for license information.
 
-import { test as base, expect, Page, APIRequestContext } from '@playwright/test';
+import { expect, Page, APIRequestContext } from '@playwright/test';
 import { randomUUID } from 'crypto';
 import {
+  base,
   Services,
   serviceUrlPattern,
   oidcStorageKey,

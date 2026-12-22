@@ -316,7 +316,8 @@ for (const theme of CASTER_THEMES) {
 
       // §4: the font resolves through the theme token, not a per-dialog declaration.
       // (A mismatch here is the silent @font-face/theme-name bug §4 describes.)
-      expect(styling.dialogFont).toBe(styling.themeFont);
+      // Browsers differ in whether a computed family name keeps its quotes.
+      expect(styling.dialogFont.replace(/"/g, '')).toBe(styling.themeFont.replace(/"/g, ''));
       expect(styling.dialogFont).toMatch(/Open Sans/);
       expect(styling.contentPaddingLeft).not.toBe('0px');
       expect(styling.contentPaddingRight).not.toBe('0px');

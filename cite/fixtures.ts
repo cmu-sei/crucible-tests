@@ -3,8 +3,9 @@
 
 import fs from 'fs';
 import path from 'path';
-import { test as base, expect, Page, APIRequestContext } from '@playwright/test';
+import { expect, Page, APIRequestContext } from '@playwright/test';
 import {
+  base,
   Services,
   serviceUrlPattern,
   oidcStorageKey,
