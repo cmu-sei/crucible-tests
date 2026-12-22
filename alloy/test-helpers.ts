@@ -255,12 +255,10 @@ export async function deleteEventTemplatesByPattern(page: Page, searchTerm: stri
     await ensureOnAdminPage(page);
 
     const searchBox = page.getByRole('textbox', { name: 'Search' });
-    await searchBox.pressSequentially(searchTerm);
     // Only ever touch templates whose name contains the term: until the list has
     // filtered, the first Edit button can be another (concurrent) test's template.
     const escaped = searchTerm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const matchingEdit = page.getByRole('button', { name: new RegExp(`^Edit: .*${escaped}`, 'i') });
-    await expect(matchingEdit.first()).toBeVisible({ timeout: 5000 }).catch(() => {});
 
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
       const openDialog = page.getByRole('dialog').first();
@@ -269,8 +267,12 @@ export async function deleteEventTemplatesByPattern(page: Page, searchTerm: stri
         await expect(openDialog).not.toBeVisible({ timeout: 3000 });
       }
 
+      // Search on every pass: the list drops its search after a delete, which leaves the
+      // rest of the matches on a later page.
+      await searchBox.fill('');
+      await searchBox.pressSequentially(searchTerm);
       const editButton = matchingEdit.first();
-      if (!(await editButton.isVisible().catch(() => false))) {
+      if (!(await editButton.waitFor({ timeout: attempt ? 2000 : 5000 }).then(() => true, () => false))) {
         break;
       }
 
