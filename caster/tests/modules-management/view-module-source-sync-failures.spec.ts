@@ -91,7 +91,13 @@ for (const theme of CASTER_THEMES) {
       // The API only knows how a sync went once the forced read is done.
       const [readEnd, asked] = await page.evaluate(() => {
         const calls = performance.getEntriesByType('resource') as PerformanceResourceTiming[];
-        const forced = calls.find((c) => /\/api\/modules\?.*forceUpdate=true/i.test(c.name));
+        const forced = calls.find((c) => {
+          const url = new URL(c.name);
+          return (
+            url.pathname.endsWith('/api/modules') &&
+            [...url.searchParams].some(([k, v]) => k.toLowerCase() === 'forceupdate' && v === 'true')
+          );
+        });
         return [forced?.responseEnd, calls.filter((c) => c.name.endsWith('/api/modules/sources')).pop()?.startTime];
       });
       expect(readEnd, 'the forced read was made').toBeGreaterThan(0);

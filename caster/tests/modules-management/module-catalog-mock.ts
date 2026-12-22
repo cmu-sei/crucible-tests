@@ -118,7 +118,9 @@ export async function openModulesPage(page: Page): Promise<{ modules: Response; 
 /** A source's own row in the sources table, open or closed. */
 export function sourceRow(page: Page, name: string): Locator {
   return page.getByRole('row').filter({
-    has: page.getByRole('button', { name: new RegExp(`^(Show|Hide) details for ${name}$`) }),
+    has: page
+      .getByRole('button', { name: `Show details for ${name}`, exact: true })
+      .or(page.getByRole('button', { name: `Hide details for ${name}`, exact: true })),
   });
 }
 

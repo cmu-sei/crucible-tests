@@ -23,8 +23,8 @@ for (const theme of CASTER_THEMES) {
       await setCasterTheme(page, theme);
 
       const { modules, sources } = await openModulesPage(page);
-      expect(modules.status(), await modules.text()).toBe(200);
-      expect(sources.status(), await sources.text()).toBe(200);
+      expect(modules.status(), 'GET /api/modules').toBe(200);
+      expect(sources.status(), 'GET /api/modules/sources').toBe(200);
 
       for (const name of ['Name', 'Status', 'Modules', 'Projects', 'Last Updated']) {
         await expect(page.getByRole('columnheader', { name, exact: true })).toBeVisible({ timeout: 10000 });
@@ -35,6 +35,8 @@ for (const theme of CASTER_THEMES) {
 
       // expect: the API's own answer is shown: its sources, or that there are none
       const [first] = (await sources.json()) as { name: string }[];
+      // The table is sorted and paged, so search for the source to bring its row into view.
+      if (first) await page.getByRole('textbox', { name: 'Search modules' }).first().fill(first.name);
       await expect(
         first
           ? sourceRow(page, first.name)
