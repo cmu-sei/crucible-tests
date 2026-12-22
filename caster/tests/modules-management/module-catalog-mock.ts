@@ -107,10 +107,12 @@ export async function mockModuleCatalog(
  * once the Modules have loaded or failed. Before that answer the page already
  * says that no sources are configured, so a check made earlier proves nothing.
  */
-export async function openModulesPage(page: Page): Promise<Response> {
-  const sources = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith('/api/modules/sources'));
+export async function openModulesPage(page: Page): Promise<{ modules: Response; sources: Response }> {
+  const answer = (path: string) => page.waitForResponse((r) => new URL(r.url()).pathname.endsWith(path));
+  const reads = Promise.all([answer('/api/modules'), answer('/api/modules/sources')]);
   await page.goto(Services.Caster.UI + '/admin?section=Modules');
-  return sources;
+  const [modules, sources] = await reads;
+  return { modules, sources };
 }
 
 /** A source's own row in the sources table, open or closed. */

@@ -22,8 +22,9 @@ for (const theme of CASTER_THEMES) {
     test('View Modules List', async ({ casterAuthenticatedPage: page }) => {
       await setCasterTheme(page, theme);
 
-      const sources = await openModulesPage(page);
-      expect(sources.ok()).toBe(true);
+      const { modules, sources } = await openModulesPage(page);
+      expect(modules.status(), await modules.text()).toBe(200);
+      expect(sources.status(), await sources.text()).toBe(200);
 
       for (const name of ['Name', 'Status', 'Modules', 'Projects', 'Last Updated']) {
         await expect(page.getByRole('columnheader', { name, exact: true })).toBeVisible({ timeout: 10000 });
@@ -32,10 +33,13 @@ for (const theme of CASTER_THEMES) {
       await expect(page.getByRole('button', { name: 'About Module Sources' })).toBeVisible();
       await expect(page.getByRole('combobox', { name: 'Items per page:' })).toBeVisible();
 
-      // expect: the API's own answer is shown: a source, or that there are none
-      const anySource = page.getByRole('button', { name: /^Show details for / });
-      const noSources = page.getByText('No module sources are configured, so there are no Modules to list.');
-      await expect(anySource.or(noSources).first()).toBeVisible();
+      // expect: the API's own answer is shown: its sources, or that there are none
+      const [first] = (await sources.json()) as { name: string }[];
+      await expect(
+        first
+          ? sourceRow(page, first.name)
+          : page.getByText('No module sources are configured, so there are no Modules to list.')
+      ).toBeVisible();
       await expect(page.getByText("Couldn't load the module sources.")).toHaveCount(0);
       await expect(page.locator('mat-snack-bar-container')).toHaveCount(0);
     });

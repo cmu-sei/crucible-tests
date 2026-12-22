@@ -81,18 +81,21 @@ for (const theme of CASTER_THEMES) {
 
       // 1. Refresh every source: one can no longer be read
       catalog.sources = [GIT_SOURCE, BROKEN_SOURCE];
-      const reread = page.waitForRequest((r) => {
-        const url = new URL(r.url());
-        return url.pathname.endsWith('/api/modules') && /[?&]forceUpdate=true/i.test(url.search);
-      });
       await page.getByRole('button', { name: 'Refresh All Sources' }).click();
-      await reread;
 
       // expect: the newly failing source, and only it, in a snack bar and in its row
       const snackBar = page.locator('mat-snack-bar-container');
       await expect(snackBar).toContainText("Module source broken-source couldn't be read");
       await expect(snackBar).not.toContainText('crucible-modules');
       await expect(status).toContainText('Last sync failed');
+      // The API only knows how a sync went once the forced read is done.
+      const [readEnd, asked] = await page.evaluate(() => {
+        const calls = performance.getEntriesByType('resource') as PerformanceResourceTiming[];
+        const forced = calls.find((c) => /\/api\/modules\?.*forceUpdate=true/i.test(c.name));
+        return [forced?.responseEnd, calls.filter((c) => c.name.endsWith('/api/modules/sources')).pop()?.startTime];
+      });
+      expect(readEnd, 'the forced read was made').toBeGreaterThan(0);
+      expect(asked).toBeGreaterThanOrEqual(readEnd ?? Infinity);
       await expect(page.locator('mat-bottom-sheet-container')).toHaveCount(0);
     });
 
