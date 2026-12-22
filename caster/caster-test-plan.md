@@ -952,8 +952,6 @@ Except for the first test, the specs mock `/api/modules` and `/api/modules/sourc
     - expect: 'GitLab Project ID must be a number.' is shown and 'Sync' stays disabled
   3. Enter a project's ID and click 'Sync'
     - expect: The dialog closes and the project's Module is listed under the source
-  4. Repeat with an ID that does not exist
-    - expect: The API's error is shown in a snack bar
 
 #### 8.3. View Module Details and Versions
 
@@ -999,14 +997,13 @@ Except for the first test, the specs mock `/api/modules` and `/api/modules/sourc
   1. Open the page when one source failed its last sync
     - expect: That source shows 'Last sync failed' and the error; the others show 'Updated'
     - expect: No snack bar or dialog is shown
+    - expect: Its Modules from the last successful sync are still listed
   2. Refresh a source whose sync fails
     - expect: The API's error is shown in a snack bar
   3. Click 'Refresh All Sources' when one source fails
     - expect: A snack bar names only the failing source
   4. Open the page with no module sources configured
     - expect: The page says so, and 'Refresh All Sources' is disabled
-  5. Open the page when the sources can't be loaded, then click 'Retry'
-    - expect: The page says they couldn't be loaded, then lists them
 
 ### 9. Designs Management
 

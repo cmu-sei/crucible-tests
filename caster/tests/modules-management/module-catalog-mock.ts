@@ -68,20 +68,28 @@ export const ROUTER_GATEWAY: MockModule = {
   inSource: true,
 };
 
+/** Read from the broken source before its last sync failed. */
+export const BROKEN_SOURCE_MODULE: MockModule = {
+  ...BLANK_MACHINE,
+  id: '33333333-3333-4333-8333-333333333333',
+  name: 'web-server',
+  path: 'broken-source/web-server',
+};
+
 /**
  * Answer the Modules page's two reads from `catalog`, so its specs need no git
- * server. Change `catalog` during a test to change what the next read returns.
+ * server. A target may serve the API under a path prefix. Change `catalog` during a test to change what the next read returns.
  */
 export async function mockModuleCatalog(
   page: Page,
   catalog: { sources: MockSource[]; modules: MockModule[] }
 ): Promise<void> {
   await page.route(
-    (url) => url.pathname === '/api/modules',
+    (url) => url.pathname.endsWith('/api/modules'),
     (route) => route.fulfill({ json: catalog.modules })
   );
   await page.route(
-    (url) => url.pathname === '/api/modules/sources',
+    (url) => url.pathname.endsWith('/api/modules/sources'),
     (route) => route.fulfill({ json: catalog.sources })
   );
 }

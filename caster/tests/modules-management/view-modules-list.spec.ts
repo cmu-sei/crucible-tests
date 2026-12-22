@@ -30,9 +30,15 @@ for (const theme of CASTER_THEMES) {
       await expect(page.getByRole('textbox', { name: 'Search modules' })).toBeVisible();
       await expect(page.getByRole('button', { name: 'About Module Sources' })).toBeVisible();
       await expect(page.getByRole('combobox', { name: 'Items per page:' })).toBeVisible();
+
+      // expect: the API's own answer is shown: a source, or that there are none
+      const anySource = page.getByRole('button', { name: /^Show details for / });
+      const noSources = page.getByText('No module sources are configured, so there are no Modules to list.');
+      await expect(anySource.or(noSources).first()).toBeVisible({ timeout: 10000 });
+      await expect(page.locator('mat-snack-bar-container')).toHaveCount(0);
     });
 
-    test('View Module Sources', async ({ casterAuthenticatedPage: page }) => {
+    test('Search Modules', async ({ casterAuthenticatedPage: page }) => {
       await setCasterTheme(page, theme);
       await mockModuleCatalog(page, {
         sources: [GIT_SOURCE, BROKEN_SOURCE],
@@ -49,17 +55,6 @@ for (const theme of CASTER_THEMES) {
 
       // expect: the Modules stay hidden until their source is opened
       await expect(moduleRow(page, 'blank-machine')).toHaveCount(0);
-    });
-
-    test('Search Modules', async ({ casterAuthenticatedPage: page }) => {
-      await setCasterTheme(page, theme);
-      await mockModuleCatalog(page, {
-        sources: [GIT_SOURCE, BROKEN_SOURCE],
-        modules: [BLANK_MACHINE, ROUTER_GATEWAY],
-      });
-
-      await openModulesPage(page);
-      await expect(sourceRow(page, 'broken-source')).toBeVisible({ timeout: 10000 });
 
       // 1. Search for a Module by name
       const search = page.getByRole('textbox', { name: 'Search modules' }).first();
@@ -68,7 +63,7 @@ for (const theme of CASTER_THEMES) {
       // expect: its source opens on the match, and the other source is hidden
       await expect(moduleRow(page, 'router-gateway')).toBeVisible();
       await expect(moduleRow(page, 'blank-machine')).toHaveCount(0);
-      await expect(sourceRow(page, 'crucible-modules').locator('.mat-column-modules')).toHaveText('1 of 2');
+      await expect(source.locator('.mat-column-modules')).toHaveText('1 of 2');
       await expect(sourceRow(page, 'broken-source')).toHaveCount(0);
 
       // 2. Search for something no source has
@@ -79,7 +74,7 @@ for (const theme of CASTER_THEMES) {
       await page.getByRole('button', { name: 'Clear Search' }).click();
       await expect(search).toHaveValue('');
       await expect(sourceRow(page, 'broken-source')).toBeVisible();
-      await expect(sourceRow(page, 'crucible-modules').locator('.mat-column-modules')).toHaveText('2');
+      await expect(source.locator('.mat-column-modules')).toHaveText('2');
     });
   });
 }

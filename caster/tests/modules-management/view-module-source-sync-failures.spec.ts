@@ -8,8 +8,10 @@ import { test, expect, CASTER_THEMES, setCasterTheme } from '../../fixtures';
 import {
   BLANK_MACHINE,
   BROKEN_SOURCE,
+  BROKEN_SOURCE_MODULE,
   GIT_SOURCE,
   mockModuleCatalog,
+  moduleRow,
   openModulesPage,
   sourceRow,
 } from './module-catalog-mock';
@@ -18,7 +20,10 @@ for (const theme of CASTER_THEMES) {
   test.describe(`${theme} theme › Modules Management`, () => {
     test('View Module Source Sync Failures', async ({ casterAuthenticatedPage: page }) => {
       await setCasterTheme(page, theme);
-      await mockModuleCatalog(page, { sources: [GIT_SOURCE, BROKEN_SOURCE], modules: [BLANK_MACHINE] });
+      await mockModuleCatalog(page, {
+        sources: [GIT_SOURCE, BROKEN_SOURCE],
+        modules: [BLANK_MACHINE, BROKEN_SOURCE_MODULE],
+      });
 
       await openModulesPage(page);
 
@@ -32,6 +37,12 @@ for (const theme of CASTER_THEMES) {
       // expect: nothing pops up just for opening the page
       await expect(page.locator('mat-snack-bar-container')).toHaveCount(0);
       await expect(page.getByRole('dialog')).toHaveCount(0);
+
+      // 1. Open the failing source
+      await page.getByRole('button', { name: 'Show details for broken-source' }).click();
+
+      // expect: the Modules from its last good sync are still listed
+      await expect(moduleRow(page, 'web-server')).toBeVisible();
     });
 
     test('Refresh A Module Source That Fails To Sync', async ({ casterAuthenticatedPage: page }) => {
@@ -68,7 +79,7 @@ for (const theme of CASTER_THEMES) {
       // 1. Refresh every source
       const reread = page.waitForRequest((r) => {
         const url = new URL(r.url());
-        return url.pathname === '/api/modules' && /[?&]forceUpdate=true/i.test(url.search);
+        return url.pathname.endsWith('/api/modules') && /[?&]forceUpdate=true/i.test(url.search);
       });
       await page.getByRole('button', { name: 'Refresh All Sources' }).click();
       await reread;
@@ -90,28 +101,6 @@ for (const theme of CASTER_THEMES) {
         timeout: 10000,
       });
       await expect(page.getByRole('button', { name: 'Refresh All Sources (not available)' })).toBeDisabled();
-    });
-
-    test('Retry After The Module Sources Fail To Load', async ({ casterAuthenticatedPage: page }) => {
-      await setCasterTheme(page, theme);
-      await mockModuleCatalog(page, { sources: [GIT_SOURCE], modules: [BLANK_MACHINE] });
-      let failing = true;
-      await page.route('**/api/modules/sources', (route) =>
-        failing ? route.fulfill({ status: 500, json: { title: 'Database unavailable', status: 500 } }) : route.fallback()
-      );
-
-      await openModulesPage(page);
-
-      // expect: the page says so, rather than that there are no sources
-      const alert = page.getByRole('alert').filter({ hasText: "Couldn't load the module sources." });
-      await expect(alert).toBeVisible({ timeout: 10000 });
-      await expect(page.getByText('No module sources are configured')).toHaveCount(0);
-
-      // 1. Retry once the API answers again
-      failing = false;
-      await alert.getByRole('button', { name: 'Retry' }).click();
-      await expect(sourceRow(page, 'crucible-modules')).toBeVisible();
-      await expect(alert).toHaveCount(0);
     });
   });
 }

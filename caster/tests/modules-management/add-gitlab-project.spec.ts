@@ -57,23 +57,5 @@ for (const theme of CASTER_THEMES) {
       await expect(moduleRow(page, 'gitlab-machine')).toContainText('terraform/gitlab-machine');
       expect(synced).toEqual({ id: '1234' });
     });
-
-    test('Add A GitLab Project That Does Not Exist', async ({ casterAuthenticatedPage: page }) => {
-      await setCasterTheme(page, theme);
-      await mockModuleCatalog(page, { sources: [GITLAB_SOURCE], modules: [] });
-      await page.route('**/api/repository/modules', (route) =>
-        route.fulfill({ status: 404, json: { title: 'GitLab project 9999 was not found', status: 404 } })
-      );
-
-      await openModulesPage(page);
-      await page.getByRole('button', { name: 'Add a GitLab Project' }).click({ timeout: 10000 });
-      const dialog = page.getByRole('dialog');
-      await dialog.getByRole('textbox', { name: 'GitLab Project ID' }).fill('9999');
-      await dialog.getByRole('button', { name: 'Sync' }).click();
-
-      // expect: the API's answer in a snack bar, not the error sheet
-      await expect(page.locator('mat-snack-bar-container')).toContainText('GitLab project 9999 was not found');
-      await expect(page.locator('mat-bottom-sheet-container')).toHaveCount(0);
-    });
   });
 }

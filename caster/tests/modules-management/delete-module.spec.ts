@@ -25,7 +25,7 @@ for (const theme of CASTER_THEMES) {
       const deleted: string[] = [];
       await page.route('**/api/modules/*', async (route) => {
         if (route.request().method() !== 'DELETE') return route.fallback();
-        deleted.push(new URL(route.request().url()).pathname);
+        deleted.push(new URL(route.request().url()).pathname.split('/').pop() ?? '');
         await route.fulfill({ status: 204 });
       });
 
@@ -58,7 +58,7 @@ for (const theme of CASTER_THEMES) {
       // expect: only that Module is deleted
       await expect(leftover).toHaveCount(0);
       await expect(moduleRow(page, 'blank-machine')).toBeVisible();
-      expect(deleted).toEqual([`/api/modules/${LEFTOVER.id}`]);
+      expect(deleted).toEqual([LEFTOVER.id]);
     });
   });
 }
