@@ -1792,7 +1792,8 @@ export async function createCatalogInject(
 export async function deleteInjectTypeAndCatalogs(token: string, name: string): Promise<void> {
   const call = async (path: string, method: ApiOpts['method'] = 'GET') => {
     const r = await blueprintCall<any>(token, path, { method });
-    if (!r.ok) throw new Error(`deleteInjectTypeAndCatalogs: ${method} ${path} failed (${r.status}): ${r.text}`);
+    // A record the page's own delete has just removed is gone, which is what this wants.
+    if (!r.ok && !(method === 'DELETE' && r.status === 404)) throw new Error(`deleteInjectTypeAndCatalogs: ${method} ${path} failed (${r.status}): ${r.text}`);
     return r.data;
   };
 

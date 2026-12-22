@@ -15,7 +15,7 @@ for (const theme of BLUEPRINT_THEMES) {
       await expect(page).toHaveURL(serviceUrlPattern(Services.Blueprint.UI), { timeout: 30000 });
 
       // The admin account has CreateMsels, so the card is always offered to it. The click is
-      // the card's own `(click)="gotoUrl('build')"`; a direct goto would skip what is tested.
+      // the card's own link; a direct goto would skip what is tested.
       const buildCard = dashboardCard(page, 'BUILD');
       await expect(buildCard).toBeVisible({ timeout: 15000 });
       await buildCard.click();

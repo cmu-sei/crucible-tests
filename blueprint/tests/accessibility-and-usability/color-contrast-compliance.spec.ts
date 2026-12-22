@@ -76,7 +76,7 @@ test.describe('Accessibility and Usability', () => {
     mselId = (await createMsel(token)).id;
     await createRenderableScenarioEvent(token, mselId, eventText, { deltaSeconds: 300 });
     // The dashboard's JOIN and ASSESS cards render dimmed (.disabled-card, opacity 0.6) and
-    // without their footer buttons' live colours when the user has nothing to join or assess,
+    // without their actions' live colours when the user has nothing to join or assess,
     // which would make this sweep depend on the database. One deployed MSEL with a Player view
     // and the admin on a team enables both: it is on my-join-msels (JOIN), and as a deployed
     // MSEL visible to a system admin it is on the assess list (ASSESS).
@@ -112,7 +112,7 @@ test.describe('Accessibility and Usability', () => {
       // The capability cards' "Click to learn more" is transparent until its card is hovered,
       // so it is only measured with the pointer on a card, after the fade-in.
       // Pending upstream: on hover it is primary text on --mat-sys-surface-container-high, short
-      // of AA's 4.5:1 for its 12px text. Pinned like the buttons above.
+      // of AA's 4.5:1 for its 12px text. Pinned like the actions above.
       const capabilityCard = page.locator('.value-card').first();
       await capabilityCard.hover();
       await expect(capabilityCard.locator('.learn-more')).toHaveCSS('opacity', '1');

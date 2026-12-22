@@ -59,7 +59,6 @@ for (const theme of BLUEPRINT_THEMES) {
         dashboardCard(page, 'LAUNCH'),
         'the LAUNCH card cannot render while launchMselList is empty'
       ).toHaveCount(0);
-      await expect(page.getByRole('button', { name: 'Start Event' })).toHaveCount(0);
 
       // 3. The /launch route itself still resolves when reached directly.
       await page.goto(`${Services.Blueprint.UI}/launch`, { waitUntil: 'domcontentloaded' });
