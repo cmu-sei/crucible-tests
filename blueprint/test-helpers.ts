@@ -1960,7 +1960,11 @@ export async function purgeAllBlueprintTestData(): Promise<void> {
       'Test Upload Inject Type',
     ];
     const isTestAdminRecord = (name?: string) =>
-      !!name && (isTempBlueprintName(name) || LEGACY_ADMIN_TEST_NAMES.includes(name));
+      !!name &&
+      // An uploaded or copied catalog is named after its creator too: "<name> - Admin User".
+      (isTempBlueprintName(name.replace(/ - [^-]+$/, '')) ||
+        isTempBlueprintName(name) ||
+        LEGACY_ADMIN_TEST_NAMES.includes(name));
 
     // Catalogs first: an inject type cannot be deleted while a catalog or an inject still
     // references it, and injects outlive their catalog.
