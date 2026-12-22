@@ -26,7 +26,7 @@ for (const theme of BLUEPRINT_THEMES) {
     });
 
     // Unique per test run (tempBlueprintName) so concurrent runs / leftover rows from a
-    // prior interrupted run never collide with, or get cascade-deleted alongside, this
+    // prior interrupted run never collide with this
     // spec's own records. Also makes these rows auto-purgeable by the TEMP_NAME_PATTERN
     // shape the teardown purge matches on.
     let INJECT_NAME: string;

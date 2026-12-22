@@ -232,8 +232,7 @@ for (const theme of BLUEPRINT_THEMES) {
       // Select this spec's own inject type by name — the option list is global across
       // concurrently-running specs, so picking the globally-first option (rather than
       // filtering by name) would bind this catalog to a sibling spec's inject type. That
-      // sibling's teardown then CASCADE-DELETEs this catalog the moment it deletes its
-      // own inject type. There is deliberately no unfiltered ".first()" fallback here: if
+      // sibling's cleanup then deletes this catalog along with its own inject type. There is deliberately no unfiltered ".first()" fallback here: if
       // this spec's own option isn't present, that is a real failure, not something to
       // paper over.
       const injectTypeCombobox = page.getByRole('combobox', { name: /Inject Type/i }).first();

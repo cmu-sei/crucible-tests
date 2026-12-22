@@ -81,6 +81,7 @@ for (const theme of BLUEPRINT_THEMES) {
       await expect(joinCard).toContainText('Active Exercises');
       // expect: the card is live — it links to the Join page and is not greyed out, which it
       // is when there is nothing to join.
+      await expect(joinCard).toHaveRole('link');
       await expect(joinCard).toHaveAttribute('href', /\/join$/);
       await expect(joinCard).not.toHaveAttribute('aria-disabled', 'true');
       await expect(joinCard.getByText('Join Events')).toBeVisible();

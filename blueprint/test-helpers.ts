@@ -1378,9 +1378,9 @@ export async function findMselRowByName(page: Page, name: string) {
 
 /**
  * One of the Event Dashboard's mission cards, by the heading it carries: `JOIN`, `LAUNCH`,
- * `BUILD`, `ASSESS`, or one of the empty states, `NO ACCESS` and `NOT LOADED`.
+ * `BUILD`, `ASSESS`, or the empty state `NOT LOADED`.
  *
- * Each card is an `<a class="mission-card">` link, and the empty states are plain `<div>`s
+ * Each card is an `<a class="mission-card">` link, and the empty state is a plain `<div>`
  * (dashboard.component.html), so the returned locator is the element that takes focus and the click. Its accessible name is
  * all of its text run together ("BUILD Design & Planning 5 Events Draft …"), which changes with
  * the counts, so the card is matched by its exact `<h2>` heading instead. The capability cards
@@ -1837,7 +1837,10 @@ export async function deleteInjectTypeAndCatalogs(token: string, name: string): 
  * Usage — in a spec that touches the admin Catalogs or Inject Types pages:
  * ```ts
  * test.beforeEach(async () => { await acquireAdminCatalogLock(); });
- * test.afterEach(async () => { await releaseAdminCatalogLock(); });
+ * test.afterEach(async () => {
+ *   try { await deleteInjectTypeAndCatalogs(await getBlueprintToken(), INJECT_TYPE_NAME); }
+ *   finally { await releaseAdminCatalogLock(); }
+ * });
  * ```
  */
 const ADMIN_LOCK_PATH = path.join(os.tmpdir(), 'blueprint-admin-catalog.lock');
@@ -1960,9 +1963,9 @@ export async function purgeAllBlueprintTestData(): Promise<void> {
       console.warn(`[Blueprint purge] Unit list failed (${unitsRes.status}); units not purged.`);
     }
 
-    // Catalogs and inject types are global admin records, and the admin-catalog specs
-    // clean up *inline at the end of the test body* rather than in an afterEach — so any
-    // mid-test failure leaks them. That is not hypothetical: an interrupted run left a
+    // Catalogs and inject types are global admin records. The admin-catalog specs delete
+    // their own in afterEach, but a run that is killed leaks them (and an inject type that a
+    // leaked inject still uses can't be deleted here). An interrupted run once left a
     // "Copy Inject Test Catalog" plus six inject types behind, and the leftover catalog
     // then broke `copy-inject.spec.ts` on the following run (its "Add Inject" button
     // resolved to a hidden one inside the stale catalog's collapsed panel). Purge them

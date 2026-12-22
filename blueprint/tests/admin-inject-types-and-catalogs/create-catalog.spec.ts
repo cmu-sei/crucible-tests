@@ -50,12 +50,15 @@ for (const theme of BLUEPRINT_THEMES) {
     test.afterEach(async () => {
       try {
         const token = await getBlueprintToken();
-        await deleteInjectTypeAndCatalogs(token, INJECT_TYPE_NAME);
-        const units = await blueprintCall<Array<{ id: string; name: string }>>(token, '/api/units');
-        expect(units.ok, 'list units for cleanup').toBeTruthy();
-        for (const { id } of units.data.filter((unit) => unit.name === UNIT_NAME)) {
-          const deleted = await blueprintCall(token, `/api/units/${id}`, { method: 'DELETE' });
-          expect(deleted.ok, 'delete unit during cleanup').toBeTruthy();
+        try {
+          await deleteInjectTypeAndCatalogs(token, INJECT_TYPE_NAME);
+        } finally {
+          const units = await blueprintCall<Array<{ id: string; name: string }>>(token, '/api/units');
+          expect(units.ok, 'list units for cleanup').toBeTruthy();
+          for (const { id } of units.data.filter((unit) => unit.name === UNIT_NAME)) {
+            const deleted = await blueprintCall(token, `/api/units/${id}`, { method: 'DELETE' });
+            expect(deleted.ok, 'delete unit during cleanup').toBeTruthy();
+          }
         }
       } finally {
         await releaseAdminCatalogLock();
