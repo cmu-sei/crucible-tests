@@ -727,6 +727,14 @@ export const base = playwrightBase.extend<{}, { browser: Browser }>({
 });
 
 /**
+ * The name `browserName` suggests for a download the app calls `name`. Playwright's
+ * WebKit replaces its spaces with underscores.
+ */
+export function downloadName(name: string, browserName: string): string {
+  return browserName === 'webkit' ? name.replace(/ /g, '_') : name;
+}
+
+/**
  * Extended test with common fixtures
  * Apps can import this and extend it further with app-specific fixtures
  */

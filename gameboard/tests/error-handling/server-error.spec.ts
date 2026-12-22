@@ -7,17 +7,23 @@
 import { test, expect, Services } from '../../fixtures';
 
 test.describe('Error Handling', () => {
-  test('API Error Handling - Server Error (500)', async ({ gameboardAuthenticatedPage: page }) => {
+  test('API Error Handling - Server Error (500)', async ({
+    gameboardAuthenticatedPage: page,
+    browserName,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => {
+      // WebKit also reports a request cancelled by a page load as a page error.
+      if (browserName === 'webkit' && err.message.endsWith('due to access control checks.')) return;
+      errors.push(err.message);
+    });
+
     // Load the admin page while the API answers normally. Gameboard's admin guard reads
     // the signed-in user's roles from the API, so failing it before the app loads makes
     // the app send the user to /forbidden — which tests the guard, not error handling.
     await page.goto(Services.Gameboard.UI + '/admin/overview', { waitUntil: 'domcontentloaded' });
     const adminNav = page.locator('nav').filter({ has: page.getByRole('link', { name: 'Live', exact: true }) });
     await expect(page.getByRole('heading', { name: 'Administration' })).toBeVisible({ timeout: 15000 });
-
-    // Listen only from here: WebKit also reports requests cancelled by the page load above as page errors.
-    const errors: string[] = [];
-    page.on('pageerror', (err) => errors.push(err.message));
 
     // Answer every API call with a 500 from here on.
     await page.route(Services.Gameboard.API + '/api/**', (route) =>

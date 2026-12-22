@@ -103,10 +103,11 @@ test.describe('Workspaces Management › View Workspace Topology', () => {
     await deleteCasterProjectPageFree(projectId);
   });
 
-  /** A tooltip by its text: on WebKit the one from the last click can still be closing. */
-const tooltip = (page: Page, text: string) => page.locator('mat-tooltip-component').filter({ hasText: text });
+  /** The tooltip with exactly this text: on WebKit the one from the last click can still be closing. */
+  const tooltip = (page: Page, text: string) =>
+    page.locator('mat-tooltip-component').filter({ has: page.getByText(text, { exact: true }) });
 
-for (const theme of CASTER_THEMES) {
+  for (const theme of CASTER_THEMES) {
     test.describe(`${theme} theme`, () => {
 
       test('View Workspace Topology', async ({ casterAuthenticatedPage: page }, testInfo) => {

@@ -16,6 +16,7 @@ import {
   seedViewWithVm,
   SeededViewWithVm,
 } from '../../vm-helpers';
+import { downloadName } from '../../../shared-fixtures';
 
 /**
  * The Usage Logging tab — the one feature of this page behind a deployment switch.
@@ -154,6 +155,7 @@ for (const theme of PLAYERVM_THEMES) {
 
     test('Download CSV saves the session log under the session name', async ({
       playerVmAuthenticatedPage: page,
+      browserName,
     }) => {
       requirePrecondition(
         usageLoggingEnabled,
@@ -183,7 +185,7 @@ for (const theme of PLAYERVM_THEMES) {
       // The client names the file itself (`saveAs(blob, name + '.csv')`) rather than
       // taking the API's `FileDownloadName`, so this is the browser half of the
       // download and not a restatement of what the endpoint sets.
-      expect(download.suggestedFilename()).toBe(`${sessionName}.csv`);
+      expect(download.suggestedFilename()).toBe(downloadName(`${sessionName}.csv`, browserName));
 
       const path = await download.path();
       const csv = fs.readFileSync(path, 'utf8');

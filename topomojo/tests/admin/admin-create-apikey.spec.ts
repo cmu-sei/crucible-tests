@@ -29,7 +29,12 @@ test.describe('Admin Panel', () => {
     await browser.getByRole('searchbox', { name: 'Search users' }).fill(userName);
     const row = browser.locator('div.row', { hasText: userId! });
     await expect(row.getByText(userName, { exact: true })).toBeVisible();
+    // The key list loads a moment after the details open.
+    const loaded = page.waitForResponse(
+      (r) => r.request().method() === 'GET' && /\/api\/user\/.*key/i.test(new URL(r.url()).pathname)
+    );
     await row.getByRole('button', { name: 'Expand to view user details and role settings.' }).click();
+    expect((await loaded).ok()).toBe(true);
     const keys = row.locator('app-apikeys');
     const listed = keys.getByText(/^— \d{4}-\d{2}-\d{2}T/);
     await expect(keys.getByRole('button', { name: 'Generate' })).toBeVisible();

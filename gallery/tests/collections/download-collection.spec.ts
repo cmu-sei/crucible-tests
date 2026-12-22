@@ -12,6 +12,7 @@ import {
   setGalleryTheme,
 } from '../../fixtures';
 import * as fs from 'fs';
+import { downloadName } from '../../../shared-fixtures';
 
 for (const theme of GALLERY_THEMES) {
   test.describe(`${theme} theme › Collection Management`, () => {
@@ -39,8 +40,7 @@ for (const theme of GALLERY_THEMES) {
       // expect: The filename is derived from the collection and ends in .json
       // (admin-collections.component.ts names it `<collection name>-collection.json`)
       const filename = `${seededCollection.collectionName}-collection.json`;
-      // Playwright's WebKit suggests the name with its spaces replaced.
-      expect(download.suggestedFilename()).toBe(browserName === 'webkit' ? filename.replace(/ /g, '_') : filename);
+      expect(download.suggestedFilename()).toBe(downloadName(filename, browserName));
 
       // expect: The downloaded file contains the collection data
       const downloadPath = await download.path();
