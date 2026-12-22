@@ -66,42 +66,6 @@
     "added": "2026-11-11"
   },
   {
-    "file": "gallery/tests/edge-cases/download-upload-roundtrip.spec.ts",
-    "title": "dark theme > Edge Cases and Negative Testing > Exhibit Download Upload Round Trip",
-    "reason": "Test out of date with :main: Gallery.Api PR 96 names an uploaded copy \"<name> - <user>\", so the round-tripped name differs.",
-    "added": "2026-11-11"
-  },
-  {
-    "file": "gallery/tests/edge-cases/download-upload-roundtrip.spec.ts",
-    "title": "light theme > Edge Cases and Negative Testing > Exhibit Download Upload Round Trip",
-    "reason": "Test out of date with :main: Gallery.Api PR 96 names an uploaded copy \"<name> - <user>\", so the round-tripped name differs.",
-    "added": "2026-11-11"
-  },
-  {
-    "file": "gallery/tests/edge-cases/non-existent-resources.spec.ts",
-    "title": "dark theme > Edge Cases and Negative Testing > Navigation to Non-Existent Resources",
-    "reason": "Test out of date with :main: the unmatched-route message now reads \"Error NG04002: 'invalid-route'\" instead of the full Angular router text.",
-    "added": "2026-11-11"
-  },
-  {
-    "file": "gallery/tests/edge-cases/non-existent-resources.spec.ts",
-    "title": "light theme > Edge Cases and Negative Testing > Navigation to Non-Existent Resources",
-    "reason": "Test out of date with :main: the unmatched-route message now reads \"Error NG04002: 'invalid-route'\" instead of the full Angular router text.",
-    "added": "2026-11-11"
-  },
-  {
-    "file": "gallery/tests/exhibits/delete-exhibit.spec.ts",
-    "title": "dark theme > Exhibit Management > Delete Exhibit",
-    "reason": "Test out of date with :main: the delete confirmation now names the exhibit (\"Delete Exhibit ...\"), so getByText(\"Delete Exhibit\") matches the title and the message.",
-    "added": "2026-11-11"
-  },
-  {
-    "file": "gallery/tests/exhibits/delete-exhibit.spec.ts",
-    "title": "light theme > Exhibit Management > Delete Exhibit",
-    "reason": "Test out of date with :main: the delete confirmation now names the exhibit (\"Delete Exhibit ...\"), so getByText(\"Delete Exhibit\") matches the title and the message.",
-    "added": "2026-11-11"
-  },
-  {
     "file": "player/tests/accessibility/theme-contrast-compliance.spec.ts",
     "title": "dark theme > Responsive Design and Accessibility > Primary and on-primary text contrast (WCAG 1.4.3)",
     "reason": "App bug: Dark theme primary-colored button labels are below WCAG 1.4.3 contrast.",

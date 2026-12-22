@@ -63,7 +63,7 @@ for (const theme of GALLERY_THEMES) {
       // expect: A confirmation dialog appears
       const confirmDialog = page.getByRole('dialog');
       await expect(confirmDialog).toBeVisible();
-      await expect(confirmDialog.getByText('Delete Exhibit')).toBeVisible();
+      await expect(confirmDialog.getByRole('heading', { name: 'Delete Exhibit', exact: true })).toBeVisible();
 
       // 2. Click 'Cancel' in the confirmation dialog
       await confirmDialog.getByRole('button', { name: 'Cancel' }).click();

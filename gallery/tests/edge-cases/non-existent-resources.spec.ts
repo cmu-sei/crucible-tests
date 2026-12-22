@@ -54,9 +54,8 @@ for (const theme of GALLERY_THEMES) {
       const systemMessage = page.locator('app-system-message');
       await expect(systemMessage).toBeVisible();
       await expect(systemMessage.getByRole('heading', { name: 'Error' })).toBeVisible();
-      await expect(systemMessage).toContainText(
-        "NG04002: Cannot match any routes. URL Segment: 'invalid-route'"
-      );
+      // Production builds drop Angular's explanatory text and keep only the code and segment.
+      await expect(systemMessage).toContainText(/NG04002: .*'invalid-route'/);
       await expect(page).toHaveURL(`${Services.Gallery.UI}/`);
     });
   });
