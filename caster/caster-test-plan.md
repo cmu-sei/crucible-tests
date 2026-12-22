@@ -920,81 +920,93 @@ which are listed under the workspace in the project sidebar's WORKSPACES section
 
 **Seed:** `tests/seed.spec.ts`
 
+The Modules admin page lists Caster's module sources (git repositories from its settings) and the
+Modules each one provides. Modules are added by changing a source's repository, not on this page.
+Except for the first test, the specs mock `/api/modules` and `/api/modules/sources`, so they need no git server.
+
 #### 8.1. View Modules List
 
 **File:** `tests/modules-management/view-modules-list.spec.ts`
 
 **Steps:**
-  1. Navigate to http://localhost:4310/modules
-    - expect: Modules page loads successfully
-    - expect: Modules list is displayed
-    - expect: Each module shows: name, description, version
-    - expect: If no modules exist, an appropriate empty state is shown
+  1. Navigate to http://localhost:4310/admin?section=Modules
+    - expect: The sources table shows Name, Status, Modules, Projects and Last Updated
+    - expect: Each source has a row with its description and how many Modules it has
+    - expect: A source's Modules are hidden until it is opened
+  2. Search for a Module by name
+    - expect: Its source opens and shows only the match, counted as '1 of 2'
+    - expect: Sources without a match are hidden
+  3. Search for something no source has
+    - expect: 'No sources or Modules match "..."' is shown
+  4. Click 'Clear Search'
+    - expect: Every source is listed again
 
-#### 8.2. Create New Module
+#### 8.2. Add a GitLab Project
 
-**File:** `tests/modules-management/create-new-module.spec.ts`
+**File:** `tests/modules-management/add-gitlab-project.spec.ts`
 
 **Steps:**
-  1. Navigate to Modules section
-    - expect: Modules list is visible
-  2. Click 'Create Module' or 'Add Module' button
-    - expect: A module creation dialog is displayed
-  3. Enter 'Test Module' in the Name field
-    - expect: Name field accepts input
-  4. Enter module description
-    - expect: Description field accepts input
-  5. Click 'Save' or 'Create' button
-    - expect: The module is created successfully
-    - expect: A success notification is displayed
-    - expect: The new module appears in the modules list
+  1. Click 'Add a GitLab Project' on a GitLab source
+    - expect: The 'Sync a GitLab Project' dialog is displayed with 'Sync' disabled
+  2. Enter text that is not a number
+    - expect: 'GitLab Project ID must be a number.' is shown and 'Sync' stays disabled
+  3. Enter a project's ID and click 'Sync'
+    - expect: The dialog closes and the project's Module is listed under the source
+  4. Repeat with an ID that does not exist
+    - expect: The API's error is shown in a snack bar
 
 #### 8.3. View Module Details and Versions
 
 **File:** `tests/modules-management/view-module-details-and-versions.spec.ts`
 
 **Steps:**
-  1. Navigate to Modules section
-    - expect: Modules list is visible
-  2. Click on a module name
-    - expect: Module detail view is displayed
-    - expect: Module properties are shown: name, description
-    - expect: A list of module versions is displayed
-    - expect: Each version shows version number and upload date
+  1. Click 'Show details for' a source
+    - expect: Each of its Modules shows its name, path, latest version and description
+    - expect: A Module without a version shows 'No version'
+  2. Click 'Hide details for' the source
+    - expect: Its Modules are hidden
 
-#### 8.4. Upload Module Version
+#### 8.4. Refresh a Module Source
 
-**File:** `tests/modules-management/upload-module-version.spec.ts`
+**File:** `tests/modules-management/refresh-module-source.spec.ts`
 
 **Steps:**
-  1. Navigate to a module detail view
-    - expect: Module details and versions list are visible
-  2. Click 'Upload Version' or 'Add Version' button
-    - expect: A version upload dialog is displayed
-  3. Enter version number (e.g., '1.0.0')
-    - expect: Version field accepts input in semantic versioning format
-  4. Select a module archive file (.tar.gz or .zip)
-    - expect: File selection dialog opens
-    - expect: File is selected
-  5. Click 'Upload' button
-    - expect: Module version is uploaded successfully
-    - expect: A success notification is displayed
-    - expect: New version appears in the versions list
+  1. Open a source whose repository has a new version tag
+    - expect: The Module shows its previous latest version
+  2. Click 'Refresh' on the source
+    - expect: Only that source is synced
+    - expect: The Module shows the new latest version
 
 #### 8.5. Delete Module
 
 **File:** `tests/modules-management/delete-module.spec.ts`
 
 **Steps:**
-  1. Navigate to Modules section
-    - expect: Modules list is visible
-  2. Click delete icon for a specific module
-    - expect: A confirmation dialog appears
-  3. Click 'Confirm' or 'Delete'
-    - expect: The module is deleted successfully
-    - expect: A success notification is displayed
-    - expect: The module is removed from the list
-    - expect: All versions of the module are also deleted
+  1. Open a source
+    - expect: A Module still in its source has no Delete button
+  2. Open 'Not in a configured source'
+    - expect: A Module no longer in its source is marked 'Not in source' and has a Delete button
+  3. Click Delete, then 'No'
+    - expect: The Module is kept
+  4. Click Delete, then 'Delete'
+    - expect: The Module is deleted and removed from the list
+
+#### 8.6. View Module Source Sync Failures
+
+**File:** `tests/modules-management/view-module-source-sync-failures.spec.ts`
+
+**Steps:**
+  1. Open the page when one source failed its last sync
+    - expect: That source shows 'Last sync failed' and the error; the others show 'Updated'
+    - expect: No snack bar or dialog is shown
+  2. Refresh a source whose sync fails
+    - expect: The API's error is shown in a snack bar
+  3. Click 'Refresh All Sources' when one source fails
+    - expect: A snack bar names only the failing source
+  4. Open the page with no module sources configured
+    - expect: The page says so, and 'Refresh All Sources' is disabled
+  5. Open the page when the sources can't be loaded, then click 'Retry'
+    - expect: The page says they couldn't be loaded, then lists them
 
 ### 9. Designs Management
 

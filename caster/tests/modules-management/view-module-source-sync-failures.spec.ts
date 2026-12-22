@@ -4,100 +4,39 @@
 // spec: caster/caster-test-plan.md
 // seed: seed.spec.ts
 
+import { test, expect, CASTER_THEMES, setCasterTheme } from '../../fixtures';
 import {
-  test,
-  expect,
-  Services,
-  CASTER_THEMES,
-  setCasterTheme,
-  requireModuleSource,
-} from '../../fixtures';
+  BLANK_MACHINE,
+  BROKEN_SOURCE,
+  GIT_SOURCE,
+  mockModuleCatalog,
+  openModulesPage,
+  sourceRow,
+} from './module-catalog-mock';
 
 for (const theme of CASTER_THEMES) {
   test.describe(`${theme} theme › Modules Management`, () => {
     test('View Module Source Sync Failures', async ({ casterAuthenticatedPage: page }) => {
       await setCasterTheme(page, theme);
+      await mockModuleCatalog(page, { sources: [GIT_SOURCE, BROKEN_SOURCE], modules: [BLANK_MACHINE] });
 
-      // One source syncing, one that has failed since its last good sync.
-      await page.route('**/api/modules/sources', (route) =>
-        route.fulfill({
-          json: [
-            {
-              name: 'crucible-modules',
-              provider: 'Git',
-              lastAttempt: '2026-10-14T13:00:00Z',
-              lastSuccess: '2026-10-14T13:00:00Z',
-              error: null,
-            },
-            {
-              name: 'broken-source',
-              provider: 'Git',
-              lastAttempt: '2026-10-14T13:00:00Z',
-              lastSuccess: '2026-10-14T12:00:00Z',
-              error: 'fatal: repository not found',
-            },
-          ],
-        })
-      );
+      await openModulesPage(page);
 
-      await page.goto(Services.Caster.UI + '/admin?section=Modules');
+      // expect: the failing source, and only it, says so and why
+      const failed = sourceRow(page, 'broken-source').locator('.mat-column-status');
+      await expect(failed).toContainText('Last sync failed', { timeout: 10000 });
+      await expect(failed).toContainText('fatal: repository not found');
+      await expect(failed.getByRole('img', { name: /Couldn't be read\. Showing its Modules from/ })).toBeVisible();
+      await expect(sourceRow(page, 'crucible-modules').locator('.mat-column-status')).toContainText('Updated');
 
-      // expect: one inline warning, for the failing source only, and no dialog
-      const warning = page.getByRole('alert').filter({ hasText: 'failed to sync' });
-      await expect(warning).toHaveCount(1, { timeout: 10000 });
-      await expect(warning).toContainText('Module source broken-source failed to sync.');
-      await expect(warning).toContainText('Showing its Modules from the last successful sync');
-      await expect(warning).toContainText('fatal: repository not found');
+      // expect: nothing pops up just for opening the page
+      await expect(page.locator('mat-snack-bar-container')).toHaveCount(0);
       await expect(page.getByRole('dialog')).toHaveCount(0);
-
-      // expect: the Modules are still listed
-      await expect(page.getByRole('columnheader', { name: 'Name' })).toBeVisible();
     });
 
-    test('Update Modules From An Unknown Module ID', async ({ casterAuthenticatedPage: page }) => {
-      await requireModuleSource(page);
+    test('Refresh A Module Source That Fails To Sync', async ({ casterAuthenticatedPage: page }) => {
       await setCasterTheme(page, theme);
-
-      await page.goto(Services.Caster.UI + '/admin?section=Modules');
-      await expect(page.getByRole('columnheader', { name: 'Name' })).toBeVisible({ timeout: 10000 });
-
-      // 1. Ask for a module source that is not configured
-      await page.getByRole('textbox', { name: 'External Module ID' }).fill('no-such-source');
-      await page.getByRole('button', { name: 'Add/Update the Modules from this source' }).click();
-
-      // expect: the API's answer in a snack bar, not the error sheet
-      await expect(page.locator('mat-snack-bar-container')).toContainText(
-        "'no-such-source' does not name any configured module source."
-      );
-      await expect(page.locator('mat-bottom-sheet-container')).toHaveCount(0);
-    });
-
-    test('Update Modules From A Module ID', async ({ casterAuthenticatedPage: page }) => {
-      await setCasterTheme(page, theme);
-
-      // The sync itself answers with no body.
-      await page.route('**/api/repository/modules', (route) => route.fulfill({ status: 200, body: '' }));
-
-      await page.goto(Services.Caster.UI + '/admin?section=Modules');
-      await expect(page.getByRole('columnheader', { name: 'Name' })).toBeVisible({ timeout: 10000 });
-
-      // 1. Update the Modules from a source
-      await page.getByRole('textbox', { name: 'External Module ID' }).fill('crucible-modules');
-      const reload = page.waitForRequest(
-        (r) => r.method() === 'GET' && new URL(r.url()).pathname.endsWith('/api/modules')
-      );
-      await page.getByRole('button', { name: 'Add/Update the Modules from this source' }).click();
-
-      // expect: the list reloads to show what was synced, and no error
-      await reload;
-      await expect(page.getByRole('button', { name: 'Add/Update the Modules from this source' })).toBeEnabled();
-      await expect(page.locator('mat-bottom-sheet-container')).toHaveCount(0);
-    });
-
-    test('Update Modules From A Module ID That Fails To Sync', async ({ casterAuthenticatedPage: page }) => {
-      await setCasterTheme(page, theme);
-
-      // The source is configured, but syncing it fails.
+      await mockModuleCatalog(page, { sources: [GIT_SOURCE], modules: [BLANK_MACHINE] });
       await page.route('**/api/repository/modules', (route) =>
         route.fulfill({
           status: 502,
@@ -105,70 +44,74 @@ for (const theme of CASTER_THEMES) {
         })
       );
 
-      await page.goto(Services.Caster.UI + '/admin?section=Modules');
-      await expect(page.getByRole('columnheader', { name: 'Name' })).toBeVisible({ timeout: 10000 });
+      await openModulesPage(page);
 
-      // 1. Update the Modules from the source
-      await page.getByRole('textbox', { name: 'External Module ID' }).fill('crucible-modules');
-      await page.getByRole('button', { name: 'Add/Update the Modules from this source' }).click();
+      // 1. Refresh the source
+      const refresh = page.getByRole('button', { name: 'Refresh crucible-modules' });
+      await refresh.click({ timeout: 10000 });
 
-      // expect: why, in a snack bar, not the error sheet
+      // expect: why, in a snack bar, not the error sheet, and Refresh can be tried again
       await expect(page.locator('mat-snack-bar-container')).toContainText(
         'Failed to sync Modules: fatal: repository not found'
       );
       await expect(page.locator('mat-bottom-sheet-container')).toHaveCount(0);
+      await expect(refresh).toBeEnabled();
     });
 
-    test('Update All Modules When A Source Fails To Sync', async ({ casterAuthenticatedPage: page }) => {
+    test('Refresh All Sources When One Fails To Sync', async ({ casterAuthenticatedPage: page }) => {
       await setCasterTheme(page, theme);
+      await mockModuleCatalog(page, { sources: [GIT_SOURCE, BROKEN_SOURCE], modules: [BLANK_MACHINE] });
 
-      await page.route('**/api/modules/sources', (route) =>
-        route.fulfill({
-          json: [
-            {
-              name: 'crucible-modules',
-              provider: 'Git',
-              lastAttempt: '2026-10-14T13:00:00Z',
-              lastSuccess: '2026-10-14T13:00:00Z',
-              error: null,
-            },
-            {
-              name: 'broken-source',
-              provider: 'Git',
-              lastAttempt: '2026-10-14T13:00:00Z',
-              lastSuccess: '2026-10-14T12:00:00Z',
-              error: 'fatal: repository not found',
-            },
-          ],
-        })
-      );
+      await openModulesPage(page);
+      await expect(sourceRow(page, 'broken-source')).toBeVisible({ timeout: 10000 });
 
-      await page.goto(Services.Caster.UI + '/admin?section=Modules');
-
-      // expect: opening the page shows the warning, but no snack bar
-      await expect(page.getByRole('alert').filter({ hasText: 'failed to sync' })).toHaveCount(1, { timeout: 10000 });
-      await expect(page.locator('mat-snack-bar-container')).toHaveCount(0);
-
-      // 1. Update the Modules from every source
-      await page.getByRole('button', { name: 'Add/Update the Modules from every source' }).click();
+      // 1. Refresh every source
+      const reread = page.waitForRequest((r) => {
+        const url = new URL(r.url());
+        return url.pathname === '/api/modules' && /[?&]forceUpdate=true/i.test(url.search);
+      });
+      await page.getByRole('button', { name: 'Refresh All Sources' }).click();
+      await reread;
 
       // expect: the failing source, and only it, in a snack bar
       const snackBar = page.locator('mat-snack-bar-container');
-      await expect(snackBar).toHaveText(/Module source broken-source failed to sync/);
+      await expect(snackBar).toContainText("Module source broken-source couldn't be read");
       await expect(snackBar).not.toContainText('crucible-modules');
       await expect(page.locator('mat-bottom-sheet-container')).toHaveCount(0);
     });
 
     test('View Modules With No Module Source', async ({ casterAuthenticatedPage: page }) => {
       await setCasterTheme(page, theme);
+      await mockModuleCatalog(page, { sources: [], modules: [] });
 
-      await page.route('**/api/modules/sources', (route) => route.fulfill({ json: [] }));
+      await openModulesPage(page);
 
-      await page.goto(Services.Caster.UI + '/admin?section=Modules');
-
-      await expect(page.getByText('No module source is configured, so no Modules can be synced.')).toBeVisible({
+      await expect(page.getByText('No module sources are configured, so there are no Modules to list.')).toBeVisible({
         timeout: 10000,
       });
+      await expect(page.getByRole('button', { name: 'Refresh All Sources (not available)' })).toBeDisabled();
+    });
+
+    test('Retry After The Module Sources Fail To Load', async ({ casterAuthenticatedPage: page }) => {
+      await setCasterTheme(page, theme);
+      await mockModuleCatalog(page, { sources: [GIT_SOURCE], modules: [BLANK_MACHINE] });
+      let failing = true;
+      await page.route('**/api/modules/sources', (route) =>
+        failing ? route.fulfill({ status: 500, json: { title: 'Database unavailable', status: 500 } }) : route.fallback()
+      );
+
+      await openModulesPage(page);
+
+      // expect: the page says so, rather than that there are no sources
+      const alert = page.getByRole('alert').filter({ hasText: "Couldn't load the module sources." });
+      await expect(alert).toBeVisible({ timeout: 10000 });
+      await expect(page.getByText('No module sources are configured')).toHaveCount(0);
+
+      // 1. Retry once the API answers again
+      failing = false;
+      await alert.getByRole('button', { name: 'Retry' }).click();
+      await expect(sourceRow(page, 'crucible-modules')).toBeVisible();
+      await expect(alert).toHaveCount(0);
     });
   });
 }

@@ -4,22 +4,82 @@
 // spec: caster/caster-test-plan.md
 // seed: seed.spec.ts
 
-import { test, expect, Services, CASTER_THEMES, setCasterTheme } from '../../fixtures';
+import { test, expect, CASTER_THEMES, setCasterTheme } from '../../fixtures';
+import {
+  BLANK_MACHINE,
+  BROKEN_SOURCE,
+  GIT_SOURCE,
+  ROUTER_GATEWAY,
+  mockModuleCatalog,
+  moduleRow,
+  openModulesPage,
+  sourceRow,
+} from './module-catalog-mock';
 
 for (const theme of CASTER_THEMES) {
   test.describe(`${theme} theme › Modules Management`, () => {
+    // Against the real API, whatever sources it has.
     test('View Modules List', async ({ casterAuthenticatedPage: page }) => {
       await setCasterTheme(page, theme);
 
-      await page.goto(Services.Caster.UI + '/admin?section=Modules');
+      await openModulesPage(page);
 
-      await expect(page.getByRole('columnheader', { name: 'Name' })).toBeVisible({ timeout: 10000 });
-      await expect(page.getByRole('columnheader', { name: 'Path' })).toBeVisible();
-      await expect(page.getByRole('columnheader', { name: 'Versions' })).toBeVisible();
-      await expect(page.getByRole('columnheader', { name: 'Date Loaded' })).toBeVisible();
-      await expect(page.getByRole('textbox', { name: 'Search' })).toBeVisible();
+      for (const name of ['Name', 'Status', 'Modules', 'Projects', 'Last Updated']) {
+        await expect(page.getByRole('columnheader', { name, exact: true })).toBeVisible({ timeout: 10000 });
+      }
+      await expect(page.getByRole('textbox', { name: 'Search modules' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'About Module Sources' })).toBeVisible();
       await expect(page.getByRole('combobox', { name: 'Items per page:' })).toBeVisible();
-      await expect(page.getByRole('textbox', { name: 'External Module ID' })).toBeVisible();
+    });
+
+    test('View Module Sources', async ({ casterAuthenticatedPage: page }) => {
+      await setCasterTheme(page, theme);
+      await mockModuleCatalog(page, {
+        sources: [GIT_SOURCE, BROKEN_SOURCE],
+        modules: [BLANK_MACHINE, ROUTER_GATEWAY],
+      });
+
+      await openModulesPage(page);
+
+      // expect: a row per source, with how many Modules each has
+      const source = sourceRow(page, 'crucible-modules');
+      await expect(source).toContainText('Shared Crucible Modules', { timeout: 10000 });
+      await expect(source.locator('.mat-column-modules')).toHaveText('2');
+      await expect(sourceRow(page, 'broken-source').locator('.mat-column-modules')).toHaveText('0');
+
+      // expect: the Modules stay hidden until their source is opened
+      await expect(moduleRow(page, 'blank-machine')).toHaveCount(0);
+    });
+
+    test('Search Modules', async ({ casterAuthenticatedPage: page }) => {
+      await setCasterTheme(page, theme);
+      await mockModuleCatalog(page, {
+        sources: [GIT_SOURCE, BROKEN_SOURCE],
+        modules: [BLANK_MACHINE, ROUTER_GATEWAY],
+      });
+
+      await openModulesPage(page);
+      await expect(sourceRow(page, 'broken-source')).toBeVisible({ timeout: 10000 });
+
+      // 1. Search for a Module by name
+      const search = page.getByRole('textbox', { name: 'Search modules' }).first();
+      await search.fill('router');
+
+      // expect: its source opens on the match, and the other source is hidden
+      await expect(moduleRow(page, 'router-gateway')).toBeVisible();
+      await expect(moduleRow(page, 'blank-machine')).toHaveCount(0);
+      await expect(sourceRow(page, 'crucible-modules').locator('.mat-column-modules')).toHaveText('1 of 2');
+      await expect(sourceRow(page, 'broken-source')).toHaveCount(0);
+
+      // 2. Search for something no source has
+      await search.fill('no-such-module');
+      await expect(page.getByText('No sources or Modules match "no-such-module".')).toBeVisible();
+
+      // 3. Clear the search
+      await page.getByRole('button', { name: 'Clear Search' }).click();
+      await expect(search).toHaveValue('');
+      await expect(sourceRow(page, 'broken-source')).toBeVisible();
+      await expect(sourceRow(page, 'crucible-modules').locator('.mat-column-modules')).toHaveText('2');
     });
   });
 }
