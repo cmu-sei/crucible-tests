@@ -245,7 +245,8 @@ export async function deleteEventTemplateByName(page: Page, name: string): Promi
 
 /**
  * Delete all event templates matching a name pattern via the admin UI.
- * Searches across paginated results by searching for matching names.
+ * Searches across paginated results by searching for matching names. It deletes every
+ * match, whoever made it, so pass a name only the calling test uses.
  */
 export async function deleteEventTemplatesByPattern(page: Page, searchTerm: string): Promise<number> {
   let deletedCount = 0;

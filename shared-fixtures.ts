@@ -689,9 +689,10 @@ export function requireAppSources(condition: unknown, reason: string): void {
  * handshake error. Chromium and Firefox don't apply HSTS to localhost.
  */
 async function dropKeycloakHsts(context: BrowserContext): Promise<void> {
-  const origin = new URL(Services.Keycloak).origin;
+  // On minikube Keycloak shares its origin with the apps, under its own path.
+  const resources = `${Services.Keycloak.replace(/\/$/, '')}/resources/`;
   await context.route(
-    (url) => url.origin === origin && url.pathname.includes('/resources/'),
+    (url) => url.href.startsWith(resources),
     async (route) => {
       try {
         const response = await route.fetch();
