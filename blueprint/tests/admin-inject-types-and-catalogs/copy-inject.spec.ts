@@ -5,7 +5,10 @@
 // seed: tests/seed.spec.ts
 
 import { test, expect, Services, BLUEPRINT_THEMES, applyBlueprintTheme } from '../../fixtures';
-import { getBlueprintToken, tempBlueprintName,
+import {
+  blueprintCall,
+  getBlueprintToken,
+  tempBlueprintName,
   createInjectType,
   createCatalog,
   createCatalogInject,
@@ -33,6 +36,7 @@ for (const theme of BLUEPRINT_THEMES) {
     let INJECT_NAME: string;
     let CATALOG_NAME: string;
     let INJECT_TYPE_NAME: string;
+    let injectTypeId: string | undefined;
 
     test.beforeEach(async () => {
       INJECT_TYPE_NAME = tempBlueprintName('CopyInjIT');
@@ -42,19 +46,28 @@ for (const theme of BLUEPRINT_THEMES) {
       // broadcasts to open admin pages). Only the copy goes through the UI.
       const token = await getBlueprintToken();
       const injectType = await createInjectType(token, { name: INJECT_TYPE_NAME });
+      injectTypeId = injectType.id;
       const catalog = await createCatalog(token, { name: CATALOG_NAME, injectTypeId: injectType.id });
       await createCatalogInject(token, catalog.id, { name: INJECT_NAME, injectTypeId: injectType.id });
     });
 
     // Cleanup runs in afterEach (not inline at the end of the test body) so a mid-test
-    // failure still deletes what this test created. Catalogs are deleted before inject
-    // types: deleting an inject type CASCADE-DELETES every catalog that references it, so
-    // deleting inject-type-first here would either no-op (catalog already gone) or, if a
-    // future step read stale state, destroy the catalog out from under a still-running
-    // assertion.
+    // failure still deletes what this test created. The API refuses to delete an inject type
+    // that a catalog or an inject still uses, and injects outlive their catalog, so the
+    // injects (the original and its copy) and the catalog go first.
     test.afterEach(async () => {
       const token = await getBlueprintToken();
       const headers = { Authorization: `Bearer ${token}` };
+
+      if (injectTypeId) {
+        const injects = await blueprintCall<Array<{ id: string }>>(token, `/api/injecttypes/${injectTypeId}/injects`);
+        expect(injects.ok, 'list injects for cleanup').toBeTruthy();
+        for (const { id } of injects.data) {
+          const deleted = await blueprintCall(token, `/api/injects/${id}`, { method: 'DELETE' });
+          expect(deleted.ok, `delete inject ${id} during cleanup`).toBeTruthy();
+        }
+        injectTypeId = undefined;
+      }
 
       for (const [endpoint, name] of [
         ['/api/catalogs', CATALOG_NAME],
