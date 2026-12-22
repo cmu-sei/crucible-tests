@@ -27,7 +27,8 @@ import {
  * `signalr.service.ts#addUserArticleHandlers` accepts UserArticle events for exhibits
  * other than the one being viewed).
  */
-const SEEDED_ARTICLE = /^(Intel|Reporting|Orders|News|Social|Email) Article 1$/;
+// `\s*` because a regex `hasText` sees the raw text, and the template pads the title with spaces.
+const SEEDED_ARTICLE = /^\s*(Intel|Reporting|Orders|News|Social|Email) Article 1\s*$/;
 
 /** Default order at (1, 1): descending move, then inject, then datePosted. */
 const ALL_SEEDED_IN_ORDER = [

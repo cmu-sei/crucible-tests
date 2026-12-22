@@ -270,9 +270,11 @@ for (const theme of GALLERY_THEMES) {
 
       // expect: A new exhibit is created from the uploaded file
       expect(uploadedExhibit.id).not.toBe(seededExhibit.exhibitId);
-      expect(uploadedExhibit.name).toBe(seededExhibit.exhibitName);
+      // The import names the copy after the user who uploaded it.
+      const copiedExhibitName = `${seededExhibit.exhibitName} - Admin User`;
+      expect(uploadedExhibit.name).toBe(copiedExhibitName);
 
-      // expect: The new exhibit matches the original — same name and description, move
+      // expect: The new exhibit matches the original — same description, move
       // and inject reset to the start, and the teams came across. Verified by downloading
       // the copy through the UI's own picker, which also proves the new collection and
       // exhibit are browsable.
@@ -280,15 +282,15 @@ for (const theme of GALLERY_THEMES) {
       await selectCollection(page, copiedCollectionName);
       const copiedExhibitRow = page
         .locator('app-admin-exhibits tr.element-row')
-        .filter({ hasText: seededExhibit.exhibitName });
+        .filter({ hasText: copiedExhibitName });
       await expect(copiedExhibitRow).toBeVisible();
 
       const copiedExhibitDownloadPromise = page.waitForEvent('download');
       await copiedExhibitRow
-        .getByRole('button', { name: `Download ${seededExhibit.exhibitName}` })
+        .getByRole('button', { name: `Download ${copiedExhibitName}` })
         .click();
       const copiedExhibitJson = await readJsonDownload(await copiedExhibitDownloadPromise);
-      expect(copiedExhibitJson.Exhibit.Name).toBe(originalExhibitJson.Exhibit.Name);
+      expect(copiedExhibitJson.Exhibit.Name).toBe(copiedExhibitName);
       expect(copiedExhibitJson.Exhibit.Description).toBe(originalExhibitJson.Exhibit.Description);
       expect(copiedExhibitJson.Exhibit.CurrentMove).toBe(0);
       expect(copiedExhibitJson.Exhibit.CurrentInject).toBe(0);
