@@ -41,10 +41,15 @@ test.describe('Admin Panel', () => {
     await expect(listed).toHaveCount(0);
 
     // 2. Generate a key
+    const generated = page.waitForResponse(
+      (r) => r.request().method() === 'POST' && /key/i.test(new URL(r.url()).pathname)
+    );
     await keys.getByRole('button', { name: 'Generate' }).click();
+    const { value } = (await (await generated).json()) as { value: string };
+    expect(value.length, 'length of the generated key').toBeGreaterThanOrEqual(20);
 
     // expect: the key is listed, and its value is shown to copy
     await expect(listed).toHaveCount(1);
-    await expect(keys.locator('app-clipspan')).toHaveText(/\S{20,}/);
+    await expect(keys.locator('app-clipspan')).toContainText(value);
   });
 });

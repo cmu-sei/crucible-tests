@@ -295,7 +295,14 @@ export async function deleteEventTemplatesByPattern(page: Page, searchTerm: stri
       if (!(await confirmDialog.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false))) {
         break;
       }
+      // The dialog closes before the API answers, and the row stays until it does.
+      const deleted = page.waitForResponse(
+        (r) => r.request().method() === 'DELETE' && r.url().includes('/api/eventtemplates'),
+        { timeout: 10000 }
+      );
       await confirmDialog.getByRole('button', { name: 'Delete' }).click();
+      const response = await deleted;
+      if (!response.ok()) throw new Error(`DELETE ${response.url()} failed (${response.status()})`);
 
       await editDialog.waitFor({ state: 'hidden', timeout: 10000 }).catch(() => {});
 

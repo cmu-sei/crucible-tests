@@ -19,7 +19,7 @@ for (const theme of ALLOY_THEMES) {
     });
 
     test.afterEach(async ({ page }) => {
-      // Removes the source template and its clone, which the API names "<name> - <user>".
+      // Removes the source template and its clone, whose name starts with the source's.
       await deleteEventTemplatesByPattern(page, templateName);
     });
 

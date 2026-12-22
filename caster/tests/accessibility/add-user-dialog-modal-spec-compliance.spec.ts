@@ -294,11 +294,16 @@ for (const theme of CASTER_THEMES) {
         const content = container.querySelector('.mat-mdc-dialog-content')!;
         const rootStyle = getComputedStyle(document.documentElement);
         const contentStyle = getComputedStyle(content);
+        // The theme's body font token — the dialog must match it rather than declaring its
+        // own family. Read back from an element, so the browser writes both the same way.
+        const probe = document.createElement('span');
+        probe.style.fontFamily = rootStyle.getPropertyValue('--mat-sys-body-medium-font');
+        document.body.append(probe);
+        const themeFont = getComputedStyle(probe).fontFamily;
+        probe.remove();
         return {
           dialogFont: getComputedStyle(container).fontFamily,
-          // The theme's body font token — the dialog must match it rather than
-          // declaring its own family.
-          themeFont: rootStyle.getPropertyValue('--mat-sys-body-medium-font').trim(),
+          themeFont,
           // Padding comes from the Material wrapper (§5), so it is non-zero without
           // any per-dialog rule.
           contentPaddingLeft: contentStyle.paddingLeft,
@@ -316,8 +321,7 @@ for (const theme of CASTER_THEMES) {
 
       // §4: the font resolves through the theme token, not a per-dialog declaration.
       // (A mismatch here is the silent @font-face/theme-name bug §4 describes.)
-      // Browsers differ in whether a computed family name keeps its quotes.
-      expect(styling.dialogFont.replace(/"/g, '')).toBe(styling.themeFont.replace(/"/g, ''));
+      expect(styling.dialogFont).toBe(styling.themeFont);
       expect(styling.dialogFont).toMatch(/Open Sans/);
       expect(styling.contentPaddingLeft).not.toBe('0px');
       expect(styling.contentPaddingRight).not.toBe('0px');

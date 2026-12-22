@@ -44,11 +44,11 @@ test.describe('Admin Panel', () => {
     await expect(listed).toHaveCount(1);
 
     // 2. Delete the key, then cancel
-    await keys.getByRole('button', { name: 'Delete' }).click();
     const deletes: string[] = [];
     page.on('request', (r) => {
       if (r.method() === 'DELETE') deletes.push(r.url());
     });
+    await keys.getByRole('button', { name: 'Delete' }).click();
     await keys.getByRole('button', { name: 'Cancel' }).click();
     await expect(keys.getByRole('button', { name: 'Confirm' })).toHaveCount(0);
     await expect(keys.getByRole('button', { name: 'Delete' })).toBeEnabled();
@@ -57,7 +57,9 @@ test.describe('Admin Panel', () => {
 
     // 3. Delete the key and confirm
     await keys.getByRole('button', { name: 'Delete' }).click();
+    const deleted = page.waitForResponse((r) => r.request().method() === 'DELETE');
     await keys.getByRole('button', { name: 'Confirm' }).click();
+    expect((await deleted).ok()).toBe(true);
 
     // expect: the key is gone
     await expect(listed).toHaveCount(0);

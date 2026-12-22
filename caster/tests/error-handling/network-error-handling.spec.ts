@@ -13,20 +13,20 @@ for (const theme of CASTER_THEMES) {
 
       await expect(page.getByText('My Projects')).toBeVisible();
 
-      // Simulate network disconnection by blocking API calls
-      await context.route('**/api/**', (route) => route.abort());
-
       await page.locator('button[mattooltip="Add New Project"]').click();
       const dialog = page.getByRole('dialog', { name: 'Add Project' });
       if (await dialog.isVisible({ timeout: 5000 }).catch(() => false)) {
         await page.getByRole('textbox', { name: 'Name' }).fill('Network Test');
+        // Simulate network disconnection by blocking API calls. Not before this: the error
+        // another call reports can cover the Save button.
+        await context.route('**/api/**', (route) => route.abort());
         await page.getByRole('button', { name: 'Save' }).click();
       }
 
       // Restore network — the Angular app may retry the blocked POST and actually
       // create the project.  Wait briefly for a successful 201 so we can register
       // it for cleanup.  If no such response arrives the project was never created.
-      await context.unrouteAll();
+      await context.unroute('**/api/**');
 
       try {
         const resp = await page.waitForResponse(

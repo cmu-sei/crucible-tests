@@ -691,19 +691,17 @@ export function requireAppSources(condition: unknown, reason: string): void {
 async function dropKeycloakHsts(context: BrowserContext): Promise<void> {
   // On minikube Keycloak shares its origin with the apps, under its own path.
   const resources = `${Services.Keycloak.replace(/\/$/, '')}/resources/`;
-  await context.route(
-    (url) => url.href.startsWith(resources),
-    async (route) => {
-      try {
-        const response = await route.fetch();
-        const { 'strict-transport-security': _hsts, ...headers } = response.headers();
-        await route.fulfill({ response, headers });
-      } catch {
-        // The page moved on or the test ended while the file was loading.
-        await route.abort().catch(() => {});
-      }
+  // A glob, not a function: a function makes every request of the page pass through the test process.
+  await context.route(`${resources}**`, async (route) => {
+    try {
+      const response = await route.fetch();
+      const { 'strict-transport-security': _hsts, ...headers } = response.headers();
+      await route.fulfill({ response, headers });
+    } catch {
+      // The page moved on or the test ended while the file was loading.
+      await route.abort().catch(() => {});
     }
-  );
+  });
 }
 
 /**
