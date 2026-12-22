@@ -12,9 +12,10 @@ test.describe('Error Handling', () => {
     browserName,
   }) => {
     const errors: string[] = [];
+    let loading = true;
     page.on('pageerror', (err) => {
-      // WebKit also reports a request cancelled by a page load as a page error.
-      if (browserName === 'webkit' && err.message.endsWith('due to access control checks.')) return;
+      // WebKit also reports a request cancelled by the page load below as a page error.
+      if (loading && browserName === 'webkit' && err.message.endsWith('due to access control checks.')) return;
       errors.push(err.message);
     });
 
@@ -24,6 +25,8 @@ test.describe('Error Handling', () => {
     await page.goto(Services.Gameboard.UI + '/admin/overview', { waitUntil: 'domcontentloaded' });
     const adminNav = page.locator('nav').filter({ has: page.getByRole('link', { name: 'Live', exact: true }) });
     await expect(page.getByRole('heading', { name: 'Administration' })).toBeVisible({ timeout: 15000 });
+
+    loading = false;
 
     // Answer every API call with a 500 from here on.
     await page.route(Services.Gameboard.API + '/api/**', (route) =>

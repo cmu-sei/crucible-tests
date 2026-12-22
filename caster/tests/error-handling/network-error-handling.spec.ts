@@ -20,10 +20,12 @@ for (const theme of CASTER_THEMES) {
         return dialog.getByRole('button', { name: 'Save' });
       };
 
-      // 1-2. Block the API, as a lost connection would, and create a project. Not before the
-      // form is filled in: the error another call reports can cover the Save button.
+      // 1-2. Create a project and drop its request, as a lost connection would. Only that
+      // request, so the error below can't be another call's.
       const save = await fillProject();
-      await context.route('**/api/**', (route) => route.abort());
+      await context.route('**/api/projects', (route) =>
+        route.request().method() === 'POST' ? route.abort() : route.fallback()
+      );
       const failed = page.waitForEvent(
         'requestfailed',
         (r) => r.method() === 'POST' && r.url().endsWith('/api/projects')
@@ -37,7 +39,7 @@ for (const theme of CASTER_THEMES) {
       await expect(page).not.toHaveURL(/\/projects\//);
 
       // 3. Restore the network and try again
-      await context.unroute('**/api/**');
+      await context.unroute('**/api/projects');
       await page.keyboard.press('Escape');
       await expect(error).toHaveCount(0);
       await (await fillProject()).click();

@@ -203,6 +203,18 @@ export async function findEventTemplateEditButton(page: Page, name: string, time
   return editButton;
 }
 
+/** Confirm a template's delete and wait for the API to do it; the dialog closes, and the row stays, before then. */
+async function confirmTemplateDelete(page: Page, confirmDialog: Locator): Promise<void> {
+  const [response] = await Promise.all([
+    page.waitForResponse(
+      (r) => r.request().method() === 'DELETE' && r.url().includes('/api/eventtemplates'),
+      { timeout: 10000 }
+    ),
+    confirmDialog.getByRole('button', { name: 'Delete' }).click(),
+  ]);
+  if (!response.ok()) throw new Error(`DELETE ${response.url()} failed (${response.status()})`);
+}
+
 /**
  * Delete an event template by name via the admin UI.
  * Handles the confirmation dialog and waits for the row to disappear.
@@ -231,7 +243,7 @@ export async function deleteEventTemplateByName(page: Page, name: string): Promi
 
     const confirmDialog = page.getByRole('dialog', { name: 'Delete Event Template' });
     await expect(confirmDialog).toBeVisible({ timeout: 5000 });
-    await confirmDialog.getByRole('button', { name: 'Delete' }).click();
+    await confirmTemplateDelete(page, confirmDialog);
 
     await expect(editDialog).not.toBeVisible({ timeout: 10000 });
 
@@ -295,14 +307,7 @@ export async function deleteEventTemplatesByPattern(page: Page, searchTerm: stri
       if (!(await confirmDialog.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false))) {
         break;
       }
-      // The dialog closes before the API answers, and the row stays until it does.
-      const deleted = page.waitForResponse(
-        (r) => r.request().method() === 'DELETE' && r.url().includes('/api/eventtemplates'),
-        { timeout: 10000 }
-      );
-      await confirmDialog.getByRole('button', { name: 'Delete' }).click();
-      const response = await deleted;
-      if (!response.ok()) throw new Error(`DELETE ${response.url()} failed (${response.status()})`);
+      await confirmTemplateDelete(page, confirmDialog);
 
       await editDialog.waitFor({ state: 'hidden', timeout: 10000 }).catch(() => {});
 

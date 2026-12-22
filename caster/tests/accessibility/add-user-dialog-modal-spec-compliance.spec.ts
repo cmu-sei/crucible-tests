@@ -292,12 +292,12 @@ for (const theme of CASTER_THEMES) {
       const styling = await page.evaluate(() => {
         const container = document.querySelector('mat-dialog-container')!;
         const content = container.querySelector('.mat-mdc-dialog-content')!;
-        const rootStyle = getComputedStyle(document.documentElement);
         const contentStyle = getComputedStyle(content);
         // The theme's body font token — the dialog must match it rather than declaring its
-        // own family. Read back from an element, so the browser writes both the same way.
+        // own family. Read back from an element, so the browser writes both the same way;
+        // a missing token gives monospace, which matches nothing here.
         const probe = document.createElement('span');
-        probe.style.fontFamily = rootStyle.getPropertyValue('--mat-sys-body-medium-font');
+        probe.style.fontFamily = 'var(--mat-sys-body-medium-font, monospace)';
         document.body.append(probe);
         const themeFont = getComputedStyle(probe).fontFamily;
         probe.remove();

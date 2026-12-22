@@ -50,6 +50,6 @@ test.describe('Admin Panel', () => {
 
     // expect: the key is listed, and its value is shown to copy
     await expect(listed).toHaveCount(1);
-    await expect(keys.locator('app-clipspan')).toContainText(value);
+    await expect(keys.locator('app-clipspan')).toHaveText(value);
   });
 });
