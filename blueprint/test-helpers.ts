@@ -1962,7 +1962,8 @@ export async function purgeAllBlueprintTestData(): Promise<void> {
     const isTestAdminRecord = (name?: string) =>
       !!name && (isTempBlueprintName(name) || LEGACY_ADMIN_TEST_NAMES.includes(name));
 
-    // Catalogs first: an inject type cannot be deleted while a catalog still references it.
+    // Catalogs first: an inject type cannot be deleted while a catalog or an inject still
+    // references it, and injects outlive their catalog.
     for (const [endpoint, label] of [
       ['/api/catalogs', 'catalog'],
       ['/api/injectTypes', 'inject type'],
@@ -1980,6 +1981,12 @@ export async function purgeAllBlueprintTestData(): Promise<void> {
 
       for (const record of leftovers) {
         try {
+          if (label === 'inject type') {
+            const injects = await blueprintCall<any[]>(token, `/api/injecttypes/${record.id}/injects`);
+            for (const inject of injects.ok ? injects.data : []) {
+              await blueprintCall(token, `/api/injects/${inject.id}`, { method: 'DELETE' });
+            }
+          }
           const del = await blueprintCall(token, `${endpoint}/${record.id}`, { method: 'DELETE' });
           if (del.ok) {
             console.log(`[Blueprint purge] Deleted ${label} ${record.name} (${record.id})`);
