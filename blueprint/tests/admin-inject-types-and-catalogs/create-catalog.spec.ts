@@ -5,9 +5,10 @@
 // seed: tests/seed.spec.ts
 
 import { test, expect, Services, BLUEPRINT_THEMES, applyBlueprintTheme } from '../../fixtures';
-import { getBlueprintToken, tempBlueprintName,
+import { blueprintCall, getBlueprintToken, tempBlueprintName,
   createInjectType,
   createUnit,
+  deleteInjectTypeAndCatalogs,
   acquireAdminCatalogLock,
   releaseAdminCatalogLock,
 } from '../../test-helpers';
@@ -19,10 +20,6 @@ for (const theme of BLUEPRINT_THEMES) {
     // app-inject-list mounted per row). See acquireAdminCatalogLock in test-helpers.
     test.beforeEach(async () => {
       await acquireAdminCatalogLock();
-    });
-
-    test.afterEach(async () => {
-      await releaseAdminCatalogLock();
     });
 
     // Unique per run: two concurrent runs (or a leaked row from an interrupted prior run)
@@ -48,33 +45,20 @@ for (const theme of BLUEPRINT_THEMES) {
       await createUnit(token, { name: UNIT_NAME, shortName: UNIT_SHORT_NAME });
     });
 
-    // Cleanup runs in afterEach (not inline at the end of the test body) so a mid-test
-    // failure still deletes what this test created. Catalogs are deleted before inject
-    // types: deleting an inject type CASCADE-DELETES every catalog that still references
-    // it, so ordering it the other way risks either a no-op or a race against in-flight
-    // assertions in a genuinely mid-test failure.
+    // Cleanup runs in afterEach so a mid-test failure still deletes what this test created, and
+    // before the lock is released, since every delete broadcasts to open admin pages.
     test.afterEach(async () => {
-      const token = await getBlueprintToken();
-      const headers = { Authorization: `Bearer ${token}` };
-
-      for (const [endpoint, name] of [
-        ['/api/catalogs', CATALOG_NAME],
-        ['/api/injectTypes', INJECT_TYPE_NAME],
-        ['/api/units', UNIT_NAME],
-      ] as const) {
-        const response = await fetch(`${Services.Blueprint.API}${endpoint}`, { headers });
-        if (!response.ok) {
-          continue;
+      try {
+        const token = await getBlueprintToken();
+        await deleteInjectTypeAndCatalogs(token, INJECT_TYPE_NAME);
+        const units = await blueprintCall<Array<{ id: string; name: string }>>(token, '/api/units');
+        expect(units.ok, 'list units for cleanup').toBeTruthy();
+        for (const { id } of units.data.filter((unit) => unit.name === UNIT_NAME)) {
+          const deleted = await blueprintCall(token, `/api/units/${id}`, { method: 'DELETE' });
+          expect(deleted.ok, 'delete unit during cleanup').toBeTruthy();
         }
-
-        for (const record of (await response.json()) as Array<{ id: string; name: string }>) {
-          if (record.name === name) {
-            await fetch(`${Services.Blueprint.API}${endpoint}/${record.id}`, {
-              method: 'DELETE',
-              headers,
-            });
-          }
-        }
+      } finally {
+        await releaseAdminCatalogLock();
       }
     });
 

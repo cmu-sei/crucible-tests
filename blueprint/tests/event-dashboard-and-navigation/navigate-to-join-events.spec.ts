@@ -15,8 +15,7 @@
 //      covering nothing — every run took that branch.
 //
 // The dashboard's JOIN card is always shown, but it only opens /join when the user has a
-// joinable MSEL: it is `disabled-card` and its click is `joinMselList.length > 0 &&
-// gotoUrl('join')` (dashboard.component.html). That list is `GET /api/my-join-msels` →
+// joinable MSEL: without one it is a `disabled-card` with no link (dashboard.component.html). That list is `GET /api/my-join-msels` →
 // `MselService.GetMyJoinInvitationMselsAsync`, which requires ALL THREE of:
 //   - `msel.Status == Deployed`,
 //   - `msel.PlayerViewId != null`, and
@@ -82,8 +81,9 @@ for (const theme of BLUEPRINT_THEMES) {
       await expect(joinCard).toContainText('Active Exercises');
       // expect: the card is live — it links to the Join page and is not greyed out, which it
       // is when there is nothing to join.
-      await expect(joinCard).toHaveAttribute('href', '/join');
-      await expect(joinCard).toContainText('Join Events');
+      await expect(joinCard).toHaveAttribute('href', /\/join$/);
+      await expect(joinCard).not.toHaveAttribute('aria-disabled', 'true');
+      await expect(joinCard.getByText('Join Events')).toBeVisible();
       await expect(joinCard).not.toHaveClass(/disabled-card/);
 
       await joinCard.click();
@@ -118,7 +118,7 @@ for (const theme of BLUEPRINT_THEMES) {
       // "navigation back to dashboard" is a real affordance, so exercise it rather than just
       // asserting a toolbar exists: the topbar's Blueprint icon is a `routerLink="/"` anchor.
       const homeLink = page.locator('app-topbar a[mat-icon-button]').first();
-      await expect(homeLink).toHaveAttribute('href', '/');
+      await expect(homeLink).toHaveAttribute('href', /\/$/);
       await homeLink.click();
 
       await expect(page).toHaveURL(

@@ -1380,8 +1380,8 @@ export async function findMselRowByName(page: Page, name: string) {
  * One of the Event Dashboard's mission cards, by the heading it carries: `JOIN`, `LAUNCH`,
  * `BUILD`, `ASSESS`, or one of the empty states, `NO ACCESS` and `NOT LOADED`.
  *
- * Each card is a `<div class="mission-card" role="button" tabindex="…">` (dashboard.component.html),
- * so the returned locator is the element that takes focus and the click. Its accessible name is
+ * Each card is an `<a class="mission-card">` link, and the empty states are plain `<div>`s
+ * (dashboard.component.html), so the returned locator is the element that takes focus and the click. Its accessible name is
  * all of its text run together ("BUILD Design & Planning 5 Events Draft …"), which changes with
  * the counts, so the card is matched by its exact `<h2>` heading instead. The capability cards
  * above the grid are `.value-card`s with `<h3>` headings and are never matched.
@@ -1726,8 +1726,7 @@ export async function setAdminUserRole(
 // API seeders for the admin-catalog specs' preconditions, so a spec drives a dialog only when
 // that dialog is what it tests. Seed *while holding* `acquireAdminCatalogLock`: every create
 // broadcasts to open admin sessions, which is exactly what the lock keeps away from another
-// worker's admin page. The specs delete these by name in afterEach (DELETE /api/injectTypes/{id},
-// /api/catalogs/{id}).
+// worker's admin page, and delete them with `deleteInjectTypeAndCatalogs` before releasing it.
 
 /** Create an inject type (no DataFields) via `POST /api/injectTypes`. */
 export async function createInjectType(
@@ -1780,6 +1779,32 @@ export async function createCatalogInject(
   });
   if (!r.ok) throw new Error(`createCatalogInject failed (${r.status}): ${r.text}`);
   return { id: r.data.id as string, name: r.data.name as string };
+}
+
+/**
+ * Delete the inject type named exactly `name`, with every inject and catalog that uses it. Pass a
+ * `tempBlueprintName` only: whatever uses a type that one test made up is that test's own,
+ * including the copies and uploads the API names itself. Does nothing if the type is already gone.
+ *
+ * The API refuses (409) to delete a type that an inject or a catalog still uses, and an inject
+ * outlives its catalog, so the type goes last.
+ */
+export async function deleteInjectTypeAndCatalogs(token: string, name: string): Promise<void> {
+  const call = async (path: string, method: ApiOpts['method'] = 'GET') => {
+    const r = await blueprintCall<any>(token, path, { method });
+    if (!r.ok) throw new Error(`deleteInjectTypeAndCatalogs: ${method} ${path} failed (${r.status}): ${r.text}`);
+    return r.data;
+  };
+
+  const type = (await call('/api/injectTypes')).find((t: any) => t.name === name);
+  if (!type) return;
+  for (const inject of await call(`/api/injecttypes/${type.id}/injects`)) {
+    await call(`/api/injects/${inject.id}`, 'DELETE');
+  }
+  for (const catalog of (await call('/api/catalogs')).filter((c: any) => c.injectTypeId === type.id)) {
+    await call(`/api/catalogs/${catalog.id}`, 'DELETE');
+  }
+  await call(`/api/injectTypes/${type.id}`, 'DELETE');
 }
 
 /**
@@ -1961,12 +1986,8 @@ export async function purgeAllBlueprintTestData(): Promise<void> {
     ];
     const isTestAdminRecord = (name?: string) =>
       !!name && (isTempBlueprintName(name) || LEGACY_ADMIN_TEST_NAMES.includes(name));
-    // An uploaded or copied catalog is named after its creator too: "<name> - Admin User".
-    const isTestCatalog = (name?: string) =>
-      isTestAdminRecord(name) || isTestAdminRecord(name?.replace(/ - [^-]+$/, ''));
 
-    // Catalogs first: an inject type cannot be deleted while a catalog or an inject still
-    // references it, and injects outlive their catalog.
+    // Catalogs first: an inject type cannot be deleted while a catalog still references it.
     for (const [endpoint, label] of [
       ['/api/catalogs', 'catalog'],
       ['/api/injectTypes', 'inject type'],
@@ -1979,24 +2000,11 @@ export async function purgeAllBlueprintTestData(): Promise<void> {
         continue;
       }
 
-      const leftovers = res.data?.filter((r: any) => (label === 'catalog' ? isTestCatalog : isTestAdminRecord)(r.name)) ?? [];
+      const leftovers = res.data?.filter((r: any) => isTestAdminRecord(r.name)) ?? [];
       console.log(`[Blueprint purge] Found ${leftovers.length} test ${label}(s) to delete.`);
 
       for (const record of leftovers) {
         try {
-          if (label === 'inject type') {
-            const injects = await blueprintCall<any[]>(token, `/api/injecttypes/${record.id}/injects`);
-            if (!injects.ok) {
-              console.warn(`[Blueprint purge] Inject list failed for ${record.name} (${injects.status})`);
-            }
-            // Only the specs' own injects: one with any other name keeps the type in place.
-            for (const inject of (injects.ok ? injects.data : []).filter((i) => isTestAdminRecord(i.name))) {
-              const gone = await blueprintCall(token, `/api/injects/${inject.id}`, { method: 'DELETE' });
-              if (!gone.ok) {
-                console.warn(`[Blueprint purge] Failed to delete inject ${inject.id} (${gone.status})`);
-              }
-            }
-          }
           const del = await blueprintCall(token, `${endpoint}/${record.id}`, { method: 'DELETE' });
           if (del.ok) {
             console.log(`[Blueprint purge] Deleted ${label} ${record.name} (${record.id})`);

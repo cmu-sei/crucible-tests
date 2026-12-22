@@ -1173,8 +1173,8 @@ Blueprint is a collaborative MSEL (Master Scenario Events List) creation applica
     - expect: Each press changes the column's aria-sort, and both ascending and descending are reached
   4. Navigate to the Event Dashboard and Tab to the BUILD card
     - expect: The card is reachable by keyboard
-  5. Press Enter, then Space, on the focused card
-    - expect: The card activates and navigates to /build (currently fails upstream: the cards only handle mouse clicks, so the spec asserts that no click fires)
+  5. Press Enter on the focused card
+    - expect: The card, a link, opens /build
 
 #### 16.2. Loading States and Feedback
 

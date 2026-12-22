@@ -6,12 +6,12 @@
 
 import { test, expect, Services, BLUEPRINT_THEMES, applyBlueprintTheme } from '../../fixtures';
 import {
-  blueprintCall,
   getBlueprintToken,
   tempBlueprintName,
   createInjectType,
   createCatalog,
   createCatalogInject,
+  deleteInjectTypeAndCatalogs,
   acquireAdminCatalogLock,
   releaseAdminCatalogLock,
 } from '../../test-helpers';
@@ -25,10 +25,6 @@ for (const theme of BLUEPRINT_THEMES) {
       await acquireAdminCatalogLock();
     });
 
-    test.afterEach(async () => {
-      await releaseAdminCatalogLock();
-    });
-
     // Unique per test run (tempBlueprintName) so concurrent runs / leftover rows from a
     // prior interrupted run never collide with, or get cascade-deleted alongside, this
     // spec's own records. Also makes these rows auto-purgeable by the TEMP_NAME_PATTERN
@@ -36,8 +32,6 @@ for (const theme of BLUEPRINT_THEMES) {
     let INJECT_NAME: string;
     let CATALOG_NAME: string;
     let INJECT_TYPE_NAME: string;
-    let injectTypeId: string | undefined;
-    let catalogId: string | undefined;
 
     test.beforeEach(async () => {
       INJECT_TYPE_NAME = tempBlueprintName('CopyInjIT');
@@ -47,34 +41,19 @@ for (const theme of BLUEPRINT_THEMES) {
       // broadcasts to open admin pages). Only the copy goes through the UI.
       const token = await getBlueprintToken();
       const injectType = await createInjectType(token, { name: INJECT_TYPE_NAME });
-      injectTypeId = injectType.id;
       const catalog = await createCatalog(token, { name: CATALOG_NAME, injectTypeId: injectType.id });
-      catalogId = catalog.id;
       await createCatalogInject(token, catalog.id, { name: INJECT_NAME, injectTypeId: injectType.id });
     });
 
-    // Cleanup runs in afterEach (not inline at the end of the test body) so a mid-test
-    // failure still deletes what this test created. The API refuses to delete an inject type
-    // that a catalog or an inject still uses, and injects outlive their catalog, so the
-    // injects (the original and its copy) and the catalog go first.
+    // Cleanup runs in afterEach so a mid-test failure still deletes what this test created, and
+    // before the lock is released, since every delete broadcasts to open admin pages.
     test.afterEach(async () => {
-      const token = await getBlueprintToken();
-
-      if (injectTypeId) {
-        const injects = await blueprintCall<Array<{ id: string }>>(token, `/api/injecttypes/${injectTypeId}/injects`);
-        expect(injects.ok, 'list injects for cleanup').toBeTruthy();
-        for (const { id } of injects.data) {
-          const deleted = await blueprintCall(token, `/api/injects/${id}`, { method: 'DELETE' });
-          expect(deleted.ok, `delete inject ${id} during cleanup`).toBeTruthy();
-        }
+      try {
+        const token = await getBlueprintToken();
+        await deleteInjectTypeAndCatalogs(token, INJECT_TYPE_NAME);
+      } finally {
+        await releaseAdminCatalogLock();
       }
-      for (const path of [catalogId && `/api/catalogs/${catalogId}`, injectTypeId && `/api/injectTypes/${injectTypeId}`]) {
-        if (!path) continue;
-        const deleted = await blueprintCall(token, path, { method: 'DELETE' });
-        expect(deleted.ok, `delete ${path} during cleanup`).toBeTruthy();
-      }
-      catalogId = undefined;
-      injectTypeId = undefined;
     });
 
     test('Copy Inject', async ({ blueprintAuthenticatedPage: page }) => {
