@@ -33,15 +33,15 @@ for (const theme of CASTER_THEMES) {
       await expect(page.getByRole('button', { name: 'About Module Sources' })).toBeVisible();
       await expect(page.getByRole('combobox', { name: 'Items per page:' })).toBeVisible();
 
-      // expect: the API's own answer is shown: its sources, or that there are none
-      const [first] = (await sources.json()) as { name: string }[];
-      // The table is sorted and paged, so search for the source to bring its row into view.
-      if (first) await page.getByRole('textbox', { name: 'Search modules' }).first().fill(first.name);
-      await expect(
-        first
-          ? sourceRow(page, first.name)
-          : page.getByText('No module sources are configured, so there are no Modules to list.')
-      ).toBeVisible();
+      // expect: the API's own answer is shown: some of its sources (the table is paged), or that there are none
+      const names = ((await sources.json()) as { name: string }[]).map((source) => source.name);
+      if (names.length) {
+        const shown = page.locator('.source-name');
+        await expect(shown.first()).toBeVisible();
+        expect(names).toContain(await shown.first().textContent());
+      } else {
+        await expect(page.getByText('No module sources are configured, so there are no Modules to list.')).toBeVisible();
+      }
       await expect(page.getByText("Couldn't load the module sources.")).toHaveCount(0);
       await expect(page.locator('mat-snack-bar-container')).toHaveCount(0);
     });

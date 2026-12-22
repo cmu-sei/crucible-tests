@@ -51,7 +51,7 @@ for (const theme of CASTER_THEMES) {
       await expect(dialog).toBeHidden();
 
       // 2. Edit the file and pick the module again
-      await page.getByRole('button', { name: 'Edit this file' }).click();
+      await page.getByRole('button', { name: 'Edit this file', exact: true }).click();
       await expect(page.getByRole('button', { name: 'Finish editing' })).toBeVisible();
       await card.hover();
       await expect(page.locator('mat-tooltip-component')).toBeHidden();
@@ -81,7 +81,7 @@ for (const theme of CASTER_THEMES) {
       await page.getByRole('button', { name: 'Discard Changes' }).click();
       await expect.poll(() => casterEditorContent(page)).toBe('# machines\n');
       await page.getByRole('button', { name: 'Finish editing' }).click();
-      await expect(page.getByRole('button', { name: 'Edit this file' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Edit this file', exact: true })).toBeVisible();
     });
   });
 }
