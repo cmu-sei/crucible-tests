@@ -61,9 +61,8 @@ for (const theme of GALLERY_THEMES) {
       await row.getByRole('button', { name: `Delete ${testExhibitName}` }).click();
 
       // expect: A confirmation dialog appears
-      const confirmDialog = page.getByRole('dialog');
+      const confirmDialog = page.getByRole('dialog', { name: 'Delete Exhibit', exact: true });
       await expect(confirmDialog).toBeVisible();
-      await expect(confirmDialog.getByText('Delete Exhibit')).toBeVisible();
 
       // 2. Click 'Cancel' in the confirmation dialog
       await confirmDialog.getByRole('button', { name: 'Cancel' }).click();
@@ -74,12 +73,11 @@ for (const theme of GALLERY_THEMES) {
 
       // 3. Click Delete again and confirm
       await row.getByRole('button', { name: `Delete ${testExhibitName}` }).click();
-      const confirmDialog2 = page.getByRole('dialog');
-      await expect(confirmDialog2).toBeVisible();
-      await confirmDialog2.getByRole('button', { name: 'Delete' }).click();
+      await expect(confirmDialog).toBeVisible();
+      await confirmDialog.getByRole('button', { name: 'Delete' }).click();
 
       // expect: The confirmation closes and the exhibit is removed from the list
-      await expect(confirmDialog2).not.toBeVisible();
+      await expect(confirmDialog).not.toBeVisible();
       await expect(row).toHaveCount(0);
     });
   });
