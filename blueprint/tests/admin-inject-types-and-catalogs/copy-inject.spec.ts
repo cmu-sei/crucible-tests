@@ -37,6 +37,7 @@ for (const theme of BLUEPRINT_THEMES) {
     let CATALOG_NAME: string;
     let INJECT_TYPE_NAME: string;
     let injectTypeId: string | undefined;
+    let catalogId: string | undefined;
 
     test.beforeEach(async () => {
       INJECT_TYPE_NAME = tempBlueprintName('CopyInjIT');
@@ -48,6 +49,7 @@ for (const theme of BLUEPRINT_THEMES) {
       const injectType = await createInjectType(token, { name: INJECT_TYPE_NAME });
       injectTypeId = injectType.id;
       const catalog = await createCatalog(token, { name: CATALOG_NAME, injectTypeId: injectType.id });
+      catalogId = catalog.id;
       await createCatalogInject(token, catalog.id, { name: INJECT_NAME, injectTypeId: injectType.id });
     });
 
@@ -57,7 +59,6 @@ for (const theme of BLUEPRINT_THEMES) {
     // injects (the original and its copy) and the catalog go first.
     test.afterEach(async () => {
       const token = await getBlueprintToken();
-      const headers = { Authorization: `Bearer ${token}` };
 
       if (injectTypeId) {
         const injects = await blueprintCall<Array<{ id: string }>>(token, `/api/injecttypes/${injectTypeId}/injects`);
@@ -66,30 +67,14 @@ for (const theme of BLUEPRINT_THEMES) {
           const deleted = await blueprintCall(token, `/api/injects/${id}`, { method: 'DELETE' });
           expect(deleted.ok, `delete inject ${id} during cleanup`).toBeTruthy();
         }
-        injectTypeId = undefined;
       }
-
-      for (const [endpoint, name] of [
-        ['/api/catalogs', CATALOG_NAME],
-        ['/api/injectTypes', INJECT_TYPE_NAME],
-      ] as const) {
-        const response = await fetch(`${Services.Blueprint.API}${endpoint}`, {
-          headers,
-          signal: AbortSignal.timeout(10000),
-        });
-        expect(response.ok, `list ${endpoint} for cleanup`).toBeTruthy();
-
-        for (const record of (await response.json()) as Array<{ id: string; name: string }>) {
-          if (record.name === name) {
-            const deleteResponse = await fetch(`${Services.Blueprint.API}${endpoint}/${record.id}`, {
-              method: 'DELETE',
-              headers,
-              signal: AbortSignal.timeout(10000),
-            });
-            expect(deleteResponse.ok, `delete ${name} during cleanup`).toBeTruthy();
-          }
-        }
+      for (const path of [catalogId && `/api/catalogs/${catalogId}`, injectTypeId && `/api/injectTypes/${injectTypeId}`]) {
+        if (!path) continue;
+        const deleted = await blueprintCall(token, path, { method: 'DELETE' });
+        expect(deleted.ok, `delete ${path} during cleanup`).toBeTruthy();
       }
+      catalogId = undefined;
+      injectTypeId = undefined;
     });
 
     test('Copy Inject', async ({ blueprintAuthenticatedPage: page }) => {

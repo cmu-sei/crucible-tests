@@ -1960,11 +1960,10 @@ export async function purgeAllBlueprintTestData(): Promise<void> {
       'Test Upload Inject Type',
     ];
     const isTestAdminRecord = (name?: string) =>
-      !!name &&
-      // An uploaded or copied catalog is named after its creator too: "<name> - Admin User".
-      (isTempBlueprintName(name.replace(/ - [^-]+$/, '')) ||
-        isTempBlueprintName(name) ||
-        LEGACY_ADMIN_TEST_NAMES.includes(name));
+      !!name && (isTempBlueprintName(name) || LEGACY_ADMIN_TEST_NAMES.includes(name));
+    // An uploaded or copied catalog is named after its creator too: "<name> - Admin User".
+    const isTestCatalog = (name?: string) =>
+      isTestAdminRecord(name) || isTestAdminRecord(name?.replace(/ - [^-]+$/, ''));
 
     // Catalogs first: an inject type cannot be deleted while a catalog or an inject still
     // references it, and injects outlive their catalog.
@@ -1980,15 +1979,22 @@ export async function purgeAllBlueprintTestData(): Promise<void> {
         continue;
       }
 
-      const leftovers = res.data?.filter((r: any) => isTestAdminRecord(r.name)) ?? [];
+      const leftovers = res.data?.filter((r: any) => (label === 'catalog' ? isTestCatalog : isTestAdminRecord)(r.name)) ?? [];
       console.log(`[Blueprint purge] Found ${leftovers.length} test ${label}(s) to delete.`);
 
       for (const record of leftovers) {
         try {
           if (label === 'inject type') {
             const injects = await blueprintCall<any[]>(token, `/api/injecttypes/${record.id}/injects`);
-            for (const inject of injects.ok ? injects.data : []) {
-              await blueprintCall(token, `/api/injects/${inject.id}`, { method: 'DELETE' });
+            if (!injects.ok) {
+              console.warn(`[Blueprint purge] Inject list failed for ${record.name} (${injects.status})`);
+            }
+            // Only the specs' own injects: one with any other name keeps the type in place.
+            for (const inject of (injects.ok ? injects.data : []).filter((i) => isTestAdminRecord(i.name))) {
+              const gone = await blueprintCall(token, `/api/injects/${inject.id}`, { method: 'DELETE' });
+              if (!gone.ok) {
+                console.warn(`[Blueprint purge] Failed to delete inject ${inject.id} (${gone.status})`);
+              }
             }
           }
           const del = await blueprintCall(token, `${endpoint}/${record.id}`, { method: 'DELETE' });
