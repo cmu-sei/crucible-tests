@@ -33,19 +33,19 @@ for (const theme of CASTER_THEMES) {
 
       // expect: a Module still in its source has no Delete, since the next read would bring it back
       await page.getByRole('button', { name: 'Show details for crucible-modules' }).click({ timeout: 10000 });
-      await expect(moduleRow(page, 'blank-machine')).toBeVisible();
-      await expect(page.getByRole('button', { name: 'Delete blank-machine' })).toHaveCount(0);
+      await expect(moduleRow(page, 'Blank Machine')).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Delete Blank Machine' })).toHaveCount(0);
 
       // 1. Open the Modules that are no longer in a source
       await page.getByRole('button', { name: 'Show details for Not in a configured source' }).click();
-      const leftover = moduleRow(page, 'router-gateway');
+      const leftover = moduleRow(page, 'Router Gateway');
       await expect(leftover).toContainText('Not in source');
-      const deleteButton = leftover.getByRole('button', { name: 'Delete router-gateway' });
+      const deleteButton = leftover.getByRole('button', { name: 'Delete Router Gateway' });
 
       // 2. Ask to delete one, then change your mind
       await deleteButton.click();
       const dialog = page.getByRole('dialog', { name: 'Delete Module' });
-      await expect(dialog).toContainText('Are you sure that you want to delete router-gateway?');
+      await expect(dialog).toContainText('Are you sure that you want to delete Router Gateway?');
       await dialog.getByRole('button', { name: 'No' }).click();
       await expect(dialog).toHaveCount(0);
       await expect(leftover).toBeVisible();
@@ -57,7 +57,7 @@ for (const theme of CASTER_THEMES) {
 
       // expect: only that Module is deleted
       await expect(leftover).toHaveCount(0);
-      await expect(moduleRow(page, 'blank-machine')).toBeVisible();
+      await expect(moduleRow(page, 'Blank Machine')).toBeVisible();
       expect(deleted).toEqual([LEFTOVER.id]);
     });
   });

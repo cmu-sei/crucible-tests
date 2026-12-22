@@ -1,7 +1,7 @@
 // Copyright 2026 Carnegie Mellon University. All Rights Reserved.
 // Released under a MIT (SEI)-style license. See LICENSE.md in the project root for license information.
 
-import type { Locator, Page } from '@playwright/test';
+import type { Locator, Page, Response } from '@playwright/test';
 import { Services } from '../../fixtures';
 
 /** The parts of a module source (`GET /api/modules/sources`) the Modules page shows. */
@@ -48,9 +48,10 @@ export const GITLAB_SOURCE: MockSource = {
   error: null,
 };
 
+// Names differ from paths, so a check on one cannot pass on the other.
 export const BLANK_MACHINE: MockModule = {
   id: '11111111-1111-4111-8111-111111111111',
-  name: 'blank-machine',
+  name: 'Blank Machine',
   path: 'crucible-modules/blank-machine',
   description: 'An empty virtual machine',
   latestVersion: 'v1.0.0',
@@ -60,7 +61,7 @@ export const BLANK_MACHINE: MockModule = {
 
 export const ROUTER_GATEWAY: MockModule = {
   id: '22222222-2222-4222-8222-222222222222',
-  name: 'router-gateway',
+  name: 'Router Gateway',
   path: 'crucible-modules/router-gateway',
   description: 'A router between two networks',
   latestVersion: null,
@@ -72,7 +73,7 @@ export const ROUTER_GATEWAY: MockModule = {
 export const BROKEN_SOURCE_MODULE: MockModule = {
   ...BLANK_MACHINE,
   id: '33333333-3333-4333-8333-333333333333',
-  name: 'web-server',
+  name: 'Web Server',
   path: 'broken-source/web-server',
 };
 
@@ -86,7 +87,14 @@ export async function mockModuleCatalog(
 ): Promise<void> {
   await page.route(
     (url) => url.pathname.endsWith('/api/modules'),
-    (route) => route.fulfill({ json: catalog.modules })
+    (route) => {
+      // The API only fills latestVersion in when asked to.
+      const { searchParams } = new URL(route.request().url());
+      const withLatest = [...searchParams].some(([k, v]) => k.toLowerCase() === 'includelatestversion' && v === 'true');
+      return route.fulfill({
+        json: withLatest ? catalog.modules : catalog.modules.map((m) => ({ ...m, latestVersion: null })),
+      });
+    }
   );
   await page.route(
     (url) => url.pathname.endsWith('/api/modules/sources'),
@@ -94,8 +102,15 @@ export async function mockModuleCatalog(
   );
 }
 
-export async function openModulesPage(page: Page): Promise<void> {
+/**
+ * Open the page and wait for its last read, the sources, which it only asks for
+ * once the Modules have loaded or failed. Before that answer the page already
+ * says that no sources are configured, so a check made earlier proves nothing.
+ */
+export async function openModulesPage(page: Page): Promise<Response> {
+  const sources = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith('/api/modules/sources'));
   await page.goto(Services.Caster.UI + '/admin?section=Modules');
+  return sources;
 }
 
 /** A source's own row in the sources table, open or closed. */
@@ -107,5 +122,8 @@ export function sourceRow(page: Page, name: string): Locator {
 
 /** A Module's row, under whichever source is open. */
 export function moduleRow(page: Page, name: string): Locator {
-  return page.locator('cas-source-modules').getByRole('row').filter({ hasText: name });
+  return page
+    .locator('cas-source-modules')
+    .getByRole('row')
+    .filter({ has: page.locator('.mat-column-name', { hasText: name }) });
 }

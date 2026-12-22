@@ -15,7 +15,7 @@ import {
 } from './module-catalog-mock';
 
 // A GitLab Module's path is its project's, not one under the source's name.
-const GITLAB_MODULE: MockModule = { ...BLANK_MACHINE, name: 'gitlab-machine', path: 'terraform/gitlab-machine' };
+const GITLAB_MODULE: MockModule = { ...BLANK_MACHINE, name: 'GitLab Machine', path: 'terraform/gitlab-machine' };
 
 for (const theme of CASTER_THEMES) {
   test.describe(`${theme} theme › Modules Management`, () => {
@@ -26,7 +26,7 @@ for (const theme of CASTER_THEMES) {
 
       let synced: unknown;
       await page.route('**/api/repository/modules', async (route) => {
-        synced = route.request().postDataJSON();
+        synced = { method: route.request().method(), body: route.request().postDataJSON() };
         catalog.modules = [GITLAB_MODULE];
         await route.fulfill({ status: 200, body: '' });
       });
@@ -54,8 +54,8 @@ for (const theme of CASTER_THEMES) {
 
       // expect: that project is synced and its Module is listed
       await expect(dialog).toHaveCount(0);
-      await expect(moduleRow(page, 'gitlab-machine')).toContainText('terraform/gitlab-machine');
-      expect(synced).toEqual({ id: '1234' });
+      await expect(moduleRow(page, 'GitLab Machine')).toContainText('terraform/gitlab-machine');
+      expect(synced).toEqual({ method: 'POST', body: { id: '1234' } });
     });
   });
 }

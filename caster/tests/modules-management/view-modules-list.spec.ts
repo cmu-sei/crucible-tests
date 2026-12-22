@@ -22,7 +22,8 @@ for (const theme of CASTER_THEMES) {
     test('View Modules List', async ({ casterAuthenticatedPage: page }) => {
       await setCasterTheme(page, theme);
 
-      await openModulesPage(page);
+      const sources = await openModulesPage(page);
+      expect(sources.ok()).toBe(true);
 
       for (const name of ['Name', 'Status', 'Modules', 'Projects', 'Last Updated']) {
         await expect(page.getByRole('columnheader', { name, exact: true })).toBeVisible({ timeout: 10000 });
@@ -34,7 +35,8 @@ for (const theme of CASTER_THEMES) {
       // expect: the API's own answer is shown: a source, or that there are none
       const anySource = page.getByRole('button', { name: /^Show details for / });
       const noSources = page.getByText('No module sources are configured, so there are no Modules to list.');
-      await expect(anySource.or(noSources).first()).toBeVisible({ timeout: 10000 });
+      await expect(anySource.or(noSources).first()).toBeVisible();
+      await expect(page.getByText("Couldn't load the module sources.")).toHaveCount(0);
       await expect(page.locator('mat-snack-bar-container')).toHaveCount(0);
     });
 
@@ -54,15 +56,15 @@ for (const theme of CASTER_THEMES) {
       await expect(sourceRow(page, 'broken-source').locator('.mat-column-modules')).toHaveText('0');
 
       // expect: the Modules stay hidden until their source is opened
-      await expect(moduleRow(page, 'blank-machine')).toHaveCount(0);
+      await expect(moduleRow(page, 'Blank Machine')).toHaveCount(0);
 
       // 1. Search for a Module by name
       const search = page.getByRole('textbox', { name: 'Search modules' }).first();
-      await search.fill('router');
+      await search.fill('router gateway');
 
       // expect: its source opens on the match, and the other source is hidden
-      await expect(moduleRow(page, 'router-gateway')).toBeVisible();
-      await expect(moduleRow(page, 'blank-machine')).toHaveCount(0);
+      await expect(moduleRow(page, 'Router Gateway')).toBeVisible();
+      await expect(moduleRow(page, 'Blank Machine')).toHaveCount(0);
       await expect(source.locator('.mat-column-modules')).toHaveText('1 of 2');
       await expect(sourceRow(page, 'broken-source')).toHaveCount(0);
 

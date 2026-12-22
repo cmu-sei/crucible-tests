@@ -931,14 +931,16 @@ Except for the first test, the specs mock `/api/modules` and `/api/modules/sourc
 **Steps:**
   1. Navigate to http://localhost:4310/admin?section=Modules
     - expect: The sources table shows Name, Status, Modules, Projects and Last Updated
+    - expect: The API's own sources are listed, or 'No module sources are configured' is shown, with no error
+  2. Open the page with two sources (mocked from here on)
     - expect: Each source has a row with its description and how many Modules it has
     - expect: A source's Modules are hidden until it is opened
-  2. Search for a Module by name
+  3. Search for a Module by name
     - expect: Its source opens and shows only the match, counted as '1 of 2'
     - expect: Sources without a match are hidden
-  3. Search for something no source has
+  4. Search for something no source has
     - expect: 'No sources or Modules match "..."' is shown
-  4. Click 'Clear Search'
+  5. Click 'Clear Search'
     - expect: Every source is listed again
 
 #### 8.2. Add a GitLab Project
@@ -969,10 +971,10 @@ Except for the first test, the specs mock `/api/modules` and `/api/modules/sourc
 **File:** `tests/modules-management/refresh-module-source.spec.ts`
 
 **Steps:**
-  1. Open a source whose repository has a new version tag
-    - expect: The Module shows its previous latest version
-  2. Click 'Refresh' on the source
-    - expect: Only that source is synced
+  1. Open a source whose Module the API lists at v1.0.0 (mocked)
+    - expect: The Module shows v1.0.0
+  2. Click 'Refresh' on the source, with the API listing v1.1.0 after the sync
+    - expect: The sync request names that source, and the list is read again
     - expect: The Module shows the new latest version
 
 #### 8.5. Delete Module
@@ -1000,8 +1002,8 @@ Except for the first test, the specs mock `/api/modules` and `/api/modules/sourc
     - expect: Its Modules from the last successful sync are still listed
   2. Refresh a source whose sync fails
     - expect: The API's error is shown in a snack bar
-  3. Click 'Refresh All Sources' when one source fails
-    - expect: A snack bar names only the failing source
+  3. Click 'Refresh All Sources' when a source that was healthy now fails
+    - expect: A snack bar names only that source, and its row shows 'Last sync failed'
   4. Open the page with no module sources configured
     - expect: The page says so, and 'Refresh All Sources' is disabled
 

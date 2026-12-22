@@ -28,17 +28,17 @@ for (const theme of CASTER_THEMES) {
       await expect(hide).toHaveAttribute('aria-expanded', 'true');
 
       // expect: each Module's path, latest version and description
-      const versioned = moduleRow(page, 'blank-machine');
+      const versioned = moduleRow(page, 'Blank Machine');
       await expect(versioned.locator('.mat-column-path')).toHaveText('crucible-modules/blank-machine');
       await expect(versioned.locator('.mat-column-latestVersion')).toHaveText('v1.0.0');
       await expect(versioned.locator('.mat-column-description')).toHaveText('An empty virtual machine');
 
       // expect: a Module without a version says so
-      await expect(moduleRow(page, 'router-gateway').locator('.mat-column-latestVersion')).toHaveText('No version');
+      await expect(moduleRow(page, 'Router Gateway').locator('.mat-column-latestVersion')).toHaveText('No version');
 
       // 2. Close the source
       await hide.click();
-      await expect(moduleRow(page, 'blank-machine')).toHaveCount(0);
+      await expect(moduleRow(page, 'Blank Machine')).toHaveCount(0);
     });
   });
 }

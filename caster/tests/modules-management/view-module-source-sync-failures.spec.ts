@@ -42,7 +42,7 @@ for (const theme of CASTER_THEMES) {
       await page.getByRole('button', { name: 'Show details for broken-source' }).click();
 
       // expect: the Modules from its last good sync are still listed
-      await expect(moduleRow(page, 'web-server')).toBeVisible();
+      await expect(moduleRow(page, 'Web Server')).toBeVisible();
     });
 
     test('Refresh A Module Source That Fails To Sync', async ({ casterAuthenticatedPage: page }) => {
@@ -71,12 +71,16 @@ for (const theme of CASTER_THEMES) {
 
     test('Refresh All Sources When One Fails To Sync', async ({ casterAuthenticatedPage: page }) => {
       await setCasterTheme(page, theme);
-      await mockModuleCatalog(page, { sources: [GIT_SOURCE, BROKEN_SOURCE], modules: [BLANK_MACHINE] });
+      const healthy = { ...BROKEN_SOURCE, error: null };
+      const catalog = { sources: [GIT_SOURCE, healthy], modules: [BLANK_MACHINE] };
+      await mockModuleCatalog(page, catalog);
 
       await openModulesPage(page);
-      await expect(sourceRow(page, 'broken-source')).toBeVisible({ timeout: 10000 });
+      const status = sourceRow(page, 'broken-source').locator('.mat-column-status');
+      await expect(status).toContainText('Updated');
 
-      // 1. Refresh every source
+      // 1. Refresh every source: one can no longer be read
+      catalog.sources = [GIT_SOURCE, BROKEN_SOURCE];
       const reread = page.waitForRequest((r) => {
         const url = new URL(r.url());
         return url.pathname.endsWith('/api/modules') && /[?&]forceUpdate=true/i.test(url.search);
@@ -84,10 +88,11 @@ for (const theme of CASTER_THEMES) {
       await page.getByRole('button', { name: 'Refresh All Sources' }).click();
       await reread;
 
-      // expect: the failing source, and only it, in a snack bar
+      // expect: the newly failing source, and only it, in a snack bar and in its row
       const snackBar = page.locator('mat-snack-bar-container');
       await expect(snackBar).toContainText("Module source broken-source couldn't be read");
       await expect(snackBar).not.toContainText('crucible-modules');
+      await expect(status).toContainText('Last sync failed');
       await expect(page.locator('mat-bottom-sheet-container')).toHaveCount(0);
     });
 
