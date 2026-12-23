@@ -91,7 +91,7 @@ for (const theme of BLUEPRINT_THEMES) {
       /**
        * Force a full GC, then count nodes Chrome itself reports as detached.
        */
-      const sample = async () => {
+      const readOnce = async () => {
         await client.send('HeapProfiler.collectGarbage');
 
         const chunks: string[] = [];
@@ -121,6 +121,21 @@ for (const theme of BLUEPRINT_THEMES) {
           metrics.metrics.find((m) => m.name === name)?.value ?? 0;
 
         return { detached, heapMb: metric('JSHeapUsedSize') / 1024 / 1024 };
+      };
+
+      /**
+       * The lowest of three readings. The section just switched away from can still be held
+       * for a moment by its teardown, which adds up to ~1300 nodes to a reading and is gone
+       * by the next one. A leak is in every reading, so the lowest one still shows it.
+       */
+      const sample = async () => {
+        let lowest = await readOnce();
+        for (let i = 0; i < 2; i++) {
+          await page.waitForTimeout(500);
+          const reading = await readOnce();
+          if (reading.detached < lowest.detached) lowest = reading;
+        }
+        return lowest;
       };
 
       /**
@@ -187,11 +202,10 @@ for (const theme of BLUEPRINT_THEMES) {
 
       // expect: destroyed section components release their DOM.
       //
-      // Threshold rationale: a correctly torn-down subscription measures 0.0, while a leaked
-      // one runs into the hundreds of nodes per render. 50 is an order of magnitude below a
-      // real leak while leaving room for a one-time warm-up step that survived the warm-up
-      // cycle above (a single step across the series contributes a small positive slope
-      // without being unbounded growth).
+      // Threshold rationale: a correctly torn-down section measures 0.0. Retaining only the
+      // emptied Info element on each render measures 39, and a leaked subscription, which
+      // pins the whole section, far more. 20 is below both and leaves room for a small
+      // one-time warm-up step that survived the warm-up cycle above.
       expect(
         slope,
         `Info section retains ~${slope.toFixed(0)} detached DOM nodes per render ` +
@@ -199,7 +213,7 @@ for (const theme of BLUEPRINT_THEMES) {
           `These survived a forced GC, so a live reference is pinning them. The usual cause ` +
           `is a store subscription created without takeUntil(this.unsubscribe$), which keeps ` +
           `the destroyed component's DOM alive.`
-      ).toBeLessThan(50);
+      ).toBeLessThan(20);
 
       // expect: no unbounded heap growth from the same cause — a leaked subscription drives
       // steady per-render heap growth with no plateau.
