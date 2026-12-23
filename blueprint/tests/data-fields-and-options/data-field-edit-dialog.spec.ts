@@ -44,7 +44,7 @@ async function openNewDataFieldDialog(page: Page): Promise<Locator> {
   await page.getByRole('button', { name: 'Add data Field' }).click();
   await page.getByRole('menuitem', { name: 'New Data Field' }).click();
   const dialog = page.getByRole('dialog', { name: 'Add a Data Field' });
-  await waitForDialogOpen(dialog, 10000);
+  await waitForDialogOpen(dialog);
   return dialog;
 }
 
@@ -64,7 +64,7 @@ async function openEditEventDialog(page: Page, eventText: string): Promise<Locat
   await eventRow.getByRole('button', { name: /Action List/i }).click();
   await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Edit Event' });
-  await waitForDialogOpen(dialog, 10000);
+  await waitForDialogOpen(dialog);
   return dialog;
 }
 
@@ -195,7 +195,7 @@ for (const theme of BLUEPRINT_THEMES) {
       // Edit: the dialog is retitled and prefilled from the row.
       await row.getByRole('button', { name: `Edit ${originalName}` }).click();
       const dialog = page.getByRole('dialog', { name: 'Edit Data Field' });
-      await expect(dialog).toBeVisible();
+      await waitForDialogOpen(dialog);
       const name = dialog.getByRole('textbox', { name: 'Name' });
       await expect(name).toHaveValue(originalName);
       await expect(dialog.getByRole('combobox', { name: 'Data Type' })).toContainText('String');

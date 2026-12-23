@@ -569,7 +569,8 @@ export const test = base.extend<CasterFixtures>({
 /** Click `button` until `dialog` appears, then wait for the dialog to finish opening. */
 async function clickUntilDialogOpens(button: Locator, dialog: Locator): Promise<void> {
   for (let attempt = 0; attempt < 4; attempt++) {
-    await button.click();
+    // Not again once the dialog is up: its backdrop covers the button.
+    if (!(await dialog.isVisible())) await button.click();
     const appeared = await dialog.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false);
     if (appeared) break;
     // The tooltip may have intercepted the click.

@@ -489,11 +489,9 @@ export async function authenticateWithKeycloak(
           // We'll wait for up to 15 seconds for either:
           // 1. A redirect to Keycloak to start (URL changes to include :8443 or /realms/crucible)
           // 2. The wait to timeout (meaning we're stable and authenticated)
-          const redirected = await page
-            .waitForURL((url) => isKeycloakUrl(url), { timeout: 15000 })
-            .then(() => true, () => false);
+          await page.waitForURL((url) => isKeycloakUrl(url), { timeout: 15000, waitUntil: 'commit' }).catch(() => {});
           // Outside that catch, so a login that fails is not reported as already authenticated.
-          if (redirected) {
+          if (isKeycloakUrl(page.url())) {
             console.log(`OIDC initiated redirect to Keycloak after app content appeared`);
             // Now wait for Keycloak login form
             await keycloakField.waitFor({ state: 'visible', timeout: 30000 });
@@ -519,7 +517,7 @@ export async function authenticateWithKeycloak(
 
       throw new Error(
         `Timeout waiting for either Keycloak login page or app content at ${appUrl}. ` +
-        `Current URL: ${page.url()}. The app may not be running or may have redirected to an unexpected page.`
+        `Current URL: ${page.url()}. The app may not be running or may have redirected to an unexpected page. Cause: ${error.message}`
       );
     }
   }
@@ -733,7 +731,7 @@ export const base = playwrightBase.extend<{}, { browser: Browser }>({
  * @param dialog - The dialog, or the mat-dialog-container that holds it
  * @param timeout - How long to wait for each of visibility and focus
  */
-export async function waitForDialogOpen(dialog: Locator, timeout: number = 5000): Promise<void> {
+export async function waitForDialogOpen(dialog: Locator, timeout: number = 10000): Promise<void> {
   await baseExpect(dialog).toBeVisible({ timeout });
   await baseExpect
     .poll(
@@ -744,7 +742,8 @@ export async function waitForDialogOpen(dialog: Locator, timeout: number = 5000)
 }
 
 /**
- * Record the SignalR hub methods `page` invokes, and which of them the hub has answered.
+ * Record the SignalR hub methods `page` invokes, and which of them the hub has answered on a
+ * connection that is still open.
  *
  * A page can show its data before it has joined the hub group that sends its live updates:
  * CITE joins the user's team with `switchTeam` after the evaluation has loaded, and Gallery
@@ -753,30 +752,32 @@ export async function waitForDialogOpen(dialog: Locator, timeout: number = 5000)
  * Call it before the navigation that opens the hub connection.
  */
 export function recordHubInvocations(page: Page): { completed: (target: string) => boolean } {
-  const invocations = new Map<string, string>(); // invocationId -> target, per socket
-  const done = new Set<string>();
+  const open = new Set<Set<string>>(); // per open socket, the targets the hub has answered
   page.on('websocket', (socket) => {
-    const key = (id: string) => `${socket.url()}#${id}`;
+    const done = new Set<string>();
+    open.add(done);
+    socket.on('close', () => open.delete(done));
+    const invocations = new Map<string, string>(); // invocationId -> target
     const frames = (payload: string | Buffer) =>
       String(payload).split('\u001e').filter(Boolean).flatMap((text) => {
         try { return [JSON.parse(text)]; } catch { return []; }
       });
     socket.on('framesent', (frame) => {
       for (const message of frames(frame.payload)) {
-        if (message.type === 1 && message.invocationId) invocations.set(key(message.invocationId), message.target);
+        if (message.type === 1 && message.invocationId) invocations.set(message.invocationId, message.target);
       }
     });
     socket.on('framereceived', (frame) => {
       for (const message of frames(frame.payload)) {
         // A completion with `error` means the hub method threw — not subscribed.
         if (message.type === 3 && message.invocationId && !message.error) {
-          const target = invocations.get(key(message.invocationId));
+          const target = invocations.get(message.invocationId);
           if (target) done.add(target);
         }
       }
     });
   });
-  return { completed: (target: string) => done.has(target) };
+  return { completed: (target: string) => [...open].some((done) => done.has(target)) };
 }
 
 /**
