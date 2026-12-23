@@ -9,6 +9,7 @@ import { getBlueprintToken, tempBlueprintName,
   acquireAdminCatalogLock,
   releaseAdminCatalogLock,
 } from '../../test-helpers';
+import { fillUntilEnabled } from '../../../shared-fixtures';
 
 for (const theme of BLUEPRINT_THEMES) {
     test.describe(`${theme} theme › Admin - Inject Types and Catalogs Management`, () => {
@@ -212,18 +213,19 @@ for (const theme of BLUEPRINT_THEMES) {
         'input[formControlName="name"], input[placeholder*="Name"]'
       ).first();
       await expect(injectTypeNameField).toBeVisible({ timeout: 5000 });
-      await injectTypeNameField.fill(INJECT_TYPE_NAME);
 
       const injectTypeDescField = page.locator(
         'input[formControlName="description"], input[placeholder*="Description"], textarea[placeholder*="Description"]'
       ).first();
       await expect(injectTypeDescField).toBeVisible({ timeout: 5000 });
-      await injectTypeDescField.fill('End-to-end test inject type');
 
       const injectTypeSaveButton = page.locator(
         'button:has-text("Save"), button[type="submit"]'
       ).first();
-      await expect(injectTypeSaveButton).toBeEnabled({ timeout: 5000 });
+      await fillUntilEnabled(injectTypeSaveButton, [
+        [injectTypeNameField, INJECT_TYPE_NAME],
+        [injectTypeDescField, 'End-to-end test inject type'],
+      ]);
       await injectTypeSaveButton.click();
 
       // expect: The inject type appears in the list
@@ -240,13 +242,11 @@ for (const theme of BLUEPRINT_THEMES) {
 
       const catalogNameField = page.locator('input[placeholder*="Name"]').first();
       await expect(catalogNameField).toBeVisible({ timeout: 5000 });
-      await catalogNameField.fill(CATALOG_NAME);
 
       const catalogDescField = page.locator(
         'input[placeholder*="Description"], textarea[placeholder*="Description"]'
       ).first();
       await expect(catalogDescField).toBeVisible({ timeout: 5000 });
-      await catalogDescField.fill('End-to-end test catalog');
 
       // Select this spec's own inject type by name — the option list is global across
       // concurrently-running specs, so picking the globally-first option (rather than
@@ -263,7 +263,10 @@ for (const theme of BLUEPRINT_THEMES) {
       await injectTypeOption.click();
 
       const catalogSaveButton = page.locator('button:has-text("Save"), button[type="submit"]').first();
-      await expect(catalogSaveButton).toBeEnabled({ timeout: 5000 });
+      await fillUntilEnabled(catalogSaveButton, [
+        [catalogNameField, CATALOG_NAME],
+        [catalogDescField, 'End-to-end test catalog'],
+      ]);
       await catalogSaveButton.click();
 
       // expect: The catalog appears in the list with a Delete button
@@ -293,18 +296,19 @@ for (const theme of BLUEPRINT_THEMES) {
       // 9. Fill in the required fields
       const injectNameInput = page.locator('input[title="The Name of the Inject"]').first();
       await expect(injectNameInput).toBeVisible({ timeout: 5000 });
-      await injectNameInput.fill(INJECT_NAME);
 
       const injectDescInput = page.locator('input[title="The Description of the Inject"]').first();
       await expect(injectDescInput).toBeVisible({ timeout: 5000 });
-      await injectDescInput.fill('End-to-end test inject');
 
       // 10. Save the inject — pair the click with the POST it triggers, then wait for the
       // dialog to close, both real signals instead of a fixed sleep.
       const injectDialog = page.locator('mat-dialog-container').first();
       await expect(injectDialog).toBeVisible({ timeout: 5000 });
       const injectSaveButton = injectDialog.getByRole('button', { name: 'Save' }).first();
-      await expect(injectSaveButton).toBeEnabled({ timeout: 5000 });
+      await fillUntilEnabled(injectSaveButton, [
+        [injectNameInput, INJECT_NAME],
+        [injectDescInput, 'End-to-end test inject'],
+      ]);
       const createInjectResponse = page.waitForResponse(
         (response) =>
           response.request().method() === 'POST' &&

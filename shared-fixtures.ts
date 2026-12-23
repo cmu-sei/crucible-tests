@@ -726,6 +726,17 @@ export const base = playwrightBase.extend<{}, { browser: Browser }>({
 });
 
 /**
+ * Fill a dialog's text fields until `save` is enabled. A dialog that uses `ngModel` writes its
+ * starting values a moment after its fields appear, which clears text filled in before then.
+ */
+export async function fillUntilEnabled(save: Locator, fields: [field: Locator, value: string][]): Promise<void> {
+  await baseExpect(async () => {
+    for (const [field, value] of fields) await field.fill(value, { timeout: 5000 });
+    await baseExpect(save).toBeEnabled({ timeout: 1000 });
+  }).toPass({ timeout: 15000 });
+}
+
+/**
  * The name `browserName` suggests for a download the app calls `name`. Playwright's
  * WebKit replaces its spaces with underscores.
  */

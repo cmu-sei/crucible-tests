@@ -11,6 +11,7 @@ import { getBlueprintToken, tempBlueprintName,
   acquireAdminCatalogLock,
   releaseAdminCatalogLock,
 } from '../../test-helpers';
+import { fillUntilEnabled } from '../../../shared-fixtures';
 
 for (const theme of BLUEPRINT_THEMES) {
     test.describe(`${theme} theme › Admin - Inject Types and Catalogs Management`, () => {
@@ -105,13 +106,11 @@ for (const theme of BLUEPRINT_THEMES) {
 
       const nameField = page.locator('input[placeholder*="Name"]').first();
       await expect(nameField).toBeVisible({ timeout: 5000 });
-      await nameField.fill(CATALOG_NAME);
 
       const descField = page.locator(
         'input[placeholder*="Description"], textarea[placeholder*="Description"]'
       ).first();
       await expect(descField).toBeVisible({ timeout: 5000 });
-      await descField.fill('Test catalog description');
 
       const injectTypeCombobox = page.getByRole('combobox', { name: /Inject Type/i }).first();
       await expect(injectTypeCombobox).toBeVisible({ timeout: 5000 });
@@ -123,7 +122,10 @@ for (const theme of BLUEPRINT_THEMES) {
       await injectTypeOption.click();
 
       const saveButton = page.locator('button:has-text("Save"), button[type="submit"]').first();
-      await expect(saveButton).toBeEnabled({ timeout: 5000 });
+      await fillUntilEnabled(saveButton, [
+        [nameField, CATALOG_NAME],
+        [descField, 'Test catalog description'],
+      ]);
       await saveButton.click();
 
       // ── Step 4: Verify catalog created ──────────────────────────────────────
@@ -251,16 +253,17 @@ for (const theme of BLUEPRINT_THEMES) {
       // Fill in the inject name
       const injectNameField = injectDialog.locator('input[title="The Name of the Inject"]');
       await expect(injectNameField).toBeVisible({ timeout: 5000 });
-      await injectNameField.fill(INJECT_NAME);
 
       // Fill in the inject description
       const injectDescField = injectDialog.locator('input[title="The Description of the Inject"]');
       await expect(injectDescField).toBeVisible({ timeout: 5000 });
-      await injectDescField.fill('Test inject description');
 
       // Save the inject
       const injectSaveButton = injectDialog.getByRole('button', { name: 'Save' });
-      await expect(injectSaveButton).toBeEnabled({ timeout: 5000 });
+      await fillUntilEnabled(injectSaveButton, [
+        [injectNameField, INJECT_NAME],
+        [injectDescField, 'Test inject description'],
+      ]);
       await injectSaveButton.click();
       await expect(injectDialog).not.toBeVisible({ timeout: 15000 });
 

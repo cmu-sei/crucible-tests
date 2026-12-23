@@ -4,6 +4,7 @@
 // spec: gallery/gallery-test-plan.md
 // seed: seed.spec.ts
 
+import { fillUntilEnabled } from '../../../shared-fixtures';
 import { test, expect, gotoGalleryAdmin, apiDeleteCollectionByName, GALLERY_THEMES, setGalleryTheme } from '../../fixtures';
 
 for (const theme of GALLERY_THEMES) {
@@ -52,8 +53,9 @@ for (const theme of GALLERY_THEMES) {
 
       const dialogCollectionName = `Dialog Test ${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
       createdNames.push(dialogCollectionName);
-      await dialog2.getByLabel('Name').fill(dialogCollectionName);
-      await dialog2.getByRole('button', { name: 'Save' }).click();
+      const save = dialog2.getByRole('button', { name: 'Save' });
+      await fillUntilEnabled(save, [[dialog2.getByLabel('Name'), dialogCollectionName]]);
+      await save.click();
 
       // expect: Dialog processes the action and closes
       await expect(dialog2).not.toBeVisible();
