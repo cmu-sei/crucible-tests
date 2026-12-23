@@ -106,13 +106,13 @@ for (const theme of BLUEPRINT_THEMES) {
       await urlField.fill('https://example.test/{notAVariable}');
       await save.click();
       await expect(dialog.getByText('Unknown variable(s): {notAVariable}')).toBeVisible();
-      await waitForDialogOpen(dialog);
+      await expect(dialog).toBeVisible();
 
       // expect: an unterminated variable is rejected too
       await urlField.fill('https://example.test/view/{playerViewId');
       await save.click();
       await expect(dialog.getByText('URL contains unpaired or invalid braces')).toBeVisible();
-      await waitForDialogOpen(dialog);
+      await expect(dialog).toBeVisible();
 
       // expect: the Icon URL is validated the same way
       const validUrl = 'https://example.test/msel/{blueprintMselId}/view/{playerViewId}';
@@ -120,7 +120,7 @@ for (const theme of BLUEPRINT_THEMES) {
       await dialog.getByRole('textbox', { name: 'Icon URL' }).fill('{galleryUrl}/icon}.png');
       await save.click();
       await expect(dialog.getByText('URL contains unpaired or invalid braces')).toBeVisible();
-      await waitForDialogOpen(dialog);
+      await expect(dialog).toBeVisible();
 
       await dialog.getByRole('textbox', { name: 'Icon URL' }).fill('{galleryUrl}/assets/icon.png');
       await dialog.getByRole('checkbox', { name: 'Load in Background' }).check();

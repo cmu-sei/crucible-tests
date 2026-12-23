@@ -43,12 +43,7 @@ jobs:
         id: plan
         env:
           APPS_INPUT: ${{ inputs.apps }}
-        run: |
-          if [[ -n "$APPS_INPUT" ]]; then
-            node --no-warnings scripts/plan-ci-runs.mjs --full --apps "$APPS_INPUT"
-          else
-            node --no-warnings scripts/plan-ci-runs.mjs --full
-          fi
+        run: node --no-warnings scripts/plan-ci-runs.mjs --full --apps "$APPS_INPUT"
 
   e2e:
     name: E2E WebKit
