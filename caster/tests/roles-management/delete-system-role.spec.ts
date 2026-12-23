@@ -33,7 +33,8 @@ for (const theme of CASTER_THEMES) {
       await deleteButton.click();
 
       // expect: Confirmation dialog appears
-      const dialog = page.getByRole('dialog');
+      // By name: the message shown at the bottom of the page after a save is a dialog too.
+      const dialog = page.getByRole('dialog', { name: 'Delete Role' });
       await expect(dialog).toBeVisible({ timeout: 5000 });
 
       // 3. Click Cancel (scoped to dialog)

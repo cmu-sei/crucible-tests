@@ -90,11 +90,11 @@ for (const theme of GALLERY_THEMES) {
       const seededRows = page.getByRole('row').filter({ hasText: namePrefix });
       const rangeLabel = page.locator('.mat-mdc-paginator-range-label');
 
-      // Baseline: read the unfiltered total off the paginator rather than counting
-      // rendered rows, which the default page size caps at 20.
-      await expect(rangeLabel).toContainText(/of \d+/);
-      const unfilteredTotal = Number((await rangeLabel.textContent())!.match(/of (\d+)/)![1]);
-      expect(unfilteredTotal).toBeGreaterThanOrEqual(SEEDED_USER_COUNT);
+      // Read totals off the paginator rather than counting rendered rows, which the
+      // default page size caps at 20. The signed-in admin is always there besides the
+      // seeded users. The exact total is not: parallel tests add and delete users.
+      const total = async () => Number((await rangeLabel.textContent())?.match(/of (\d+)/)?.[1]);
+      await expect.poll(total).toBeGreaterThan(SEEDED_USER_COUNT);
 
       // 1. Enter a search term in the Search field.
       //    The input filters on `keyup`, so fill() alone would not apply it.
@@ -131,9 +131,9 @@ for (const theme of GALLERY_THEMES) {
       await page.getByRole('button', { name: 'Clear Search' }).click();
 
       // expect: All users are displayed again (the filter is lifted, so the total
-      // returns to the pre-filter count)
+      // exceeds the seeded users)
       await expect(searchField).toHaveValue('');
-      await expect(rangeLabel).toContainText(`of ${unfilteredTotal}`);
+      await expect.poll(total).toBeGreaterThan(SEEDED_USER_COUNT);
     });
   });
 }

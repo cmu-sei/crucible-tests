@@ -4,6 +4,7 @@
 // spec: gallery/gallery-test-plan.md
 // seed: seed.spec.ts
 
+import { waitForDialogOpen } from '../../../shared-fixtures';
 import {
   test,
   expect,
@@ -63,7 +64,7 @@ for (const theme of GALLERY_THEMES) {
       // dialog still playing its exit animation, failing strict mode with
       // "resolved to 2 elements".
       const dialog = page.getByRole('dialog', { name: 'Rename Group' });
-      await expect(dialog).toBeVisible();
+      await waitForDialogOpen(dialog);
 
       const nameInput = dialog.getByRole('textbox', { name: 'Name' });
       await expect(nameInput).toHaveValue(originalName);

@@ -2,7 +2,7 @@
 // Released under a MIT (SEI)-style license. See LICENSE.md in the project root for license information.
 
 import { Locator, Page, expect } from '@playwright/test';
-import { Services, waitForFirstVisible, settleForResponse, waitForDialogOpen } from '../shared-fixtures';
+import { Services, waitForFirstVisible, settleForResponse, waitForDialogOpen, recordHubInvocations } from '../shared-fixtures';
 
 /**
  * Helper utilities for CITE tests
@@ -94,7 +94,7 @@ export async function navigateToAdminSection(page: Page, section?: string): Prom
   }
 }
 
-export { waitForDialogOpen };
+export { waitForDialogOpen, recordHubInvocations };
 
 /**
  * Record the text frames the page's WebSockets receive, CITE's SignalR hub included, so a test
@@ -113,42 +113,6 @@ export function recordWebSocketMessages(page: Page): string[] {
     });
   });
   return messages;
-}
-
-/**
- * Record the SignalR hub methods `page` invokes, and which of them the hub has answered.
- *
- * CITE's hub client joins the user's team group with a `switchTeam` invocation only
- * after the evaluation has loaded (`SignalRService.join`), so a page can already show
- * the evaluation while it is not yet subscribed to that team's live updates. Waiting on
- * `completed('switchTeam')` is the signal that a live update sent from now on reaches it.
- * Call it before the navigation that opens the hub connection.
- */
-export function recordHubInvocations(page: Page): { completed: (target: string) => boolean } {
-  const invocations = new Map<string, string>(); // invocationId -> target, per socket
-  const done = new Set<string>();
-  page.on('websocket', (socket) => {
-    const key = (id: string) => `${socket.url()}#${id}`;
-    const frames = (payload: string | Buffer) =>
-      String(payload).split('\u001e').filter(Boolean).flatMap((text) => {
-        try { return [JSON.parse(text)]; } catch { return []; }
-      });
-    socket.on('framesent', (frame) => {
-      for (const message of frames(frame.payload)) {
-        if (message.type === 1 && message.invocationId) invocations.set(key(message.invocationId), message.target);
-      }
-    });
-    socket.on('framereceived', (frame) => {
-      for (const message of frames(frame.payload)) {
-        // A completion with `error` means the hub method threw — not subscribed.
-        if (message.type === 3 && message.invocationId && !message.error) {
-          const target = invocations.get(key(message.invocationId));
-          if (target) done.add(target);
-        }
-      }
-    });
-  });
-  return { completed: (target: string) => done.has(target) };
 }
 
 /**

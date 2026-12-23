@@ -387,11 +387,7 @@ export async function authenticateWithKeycloak(
     console.log(`Keycloak login page detected, logging in...`);
     await page.fill('input[name="username"]', username);
     await page.fill('input[name="password"]', password);
-    try {
-      await page.click('button:has-text("Sign In")', { timeout: 2000 });
-    } catch {
-      await page.click('input[type="submit"]');
-    }
+    await page.locator('button:has-text("Sign In"), input[type="submit"]').first().click();
     // Wait for redirect back to the app. Under minikube the app and Keycloak
     // share a host, so a host-only check returns true immediately — instead,
     // wait for a URL that is NOT a Keycloak page.
@@ -493,15 +489,16 @@ export async function authenticateWithKeycloak(
           // We'll wait for up to 15 seconds for either:
           // 1. A redirect to Keycloak to start (URL changes to include :8443 or /realms/crucible)
           // 2. The wait to timeout (meaning we're stable and authenticated)
-          try {
-            await page.waitForURL((url) => isKeycloakUrl(url), {
-              timeout: 15000
-            });
+          const redirected = await page
+            .waitForURL((url) => isKeycloakUrl(url), { timeout: 15000 })
+            .then(() => true, () => false);
+          // Outside that catch, so a login that fails is not reported as already authenticated.
+          if (redirected) {
             console.log(`OIDC initiated redirect to Keycloak after app content appeared`);
             // Now wait for Keycloak login form
             await keycloakField.waitFor({ state: 'visible', timeout: 30000 });
             await keycloakLogin();
-          } catch {
+          } else {
             // No redirect happened - we're already authenticated
             console.log(`No redirect occurred - already authenticated`);
           }
@@ -744,6 +741,42 @@ export async function waitForDialogOpen(dialog: Locator, timeout: number = 5000)
       { timeout },
     )
     .toBe(true);
+}
+
+/**
+ * Record the SignalR hub methods `page` invokes, and which of them the hub has answered.
+ *
+ * A page can show its data before it has joined the hub group that sends its live updates:
+ * CITE joins the user's team with `switchTeam` after the evaluation has loaded, and Gallery
+ * sends `Join` once its connection is up. Waiting on `completed(<that method>)` is
+ * the signal that a live update sent from now on reaches the page.
+ * Call it before the navigation that opens the hub connection.
+ */
+export function recordHubInvocations(page: Page): { completed: (target: string) => boolean } {
+  const invocations = new Map<string, string>(); // invocationId -> target, per socket
+  const done = new Set<string>();
+  page.on('websocket', (socket) => {
+    const key = (id: string) => `${socket.url()}#${id}`;
+    const frames = (payload: string | Buffer) =>
+      String(payload).split('\u001e').filter(Boolean).flatMap((text) => {
+        try { return [JSON.parse(text)]; } catch { return []; }
+      });
+    socket.on('framesent', (frame) => {
+      for (const message of frames(frame.payload)) {
+        if (message.type === 1 && message.invocationId) invocations.set(key(message.invocationId), message.target);
+      }
+    });
+    socket.on('framereceived', (frame) => {
+      for (const message of frames(frame.payload)) {
+        // A completion with `error` means the hub method threw — not subscribed.
+        if (message.type === 3 && message.invocationId && !message.error) {
+          const target = invocations.get(key(message.invocationId));
+          if (target) done.add(target);
+        }
+      }
+    });
+  });
+  return { completed: (target: string) => done.has(target) };
 }
 
 /**

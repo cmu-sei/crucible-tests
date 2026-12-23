@@ -10,6 +10,7 @@
 // Every test seeds its own MSEL with `usePlayer` on. Player applications cascade-delete with
 // the MSEL, so the MSEL delete in afterEach is the only cleanup they need.
 
+import { waitForDialogOpen } from '../../../shared-fixtures';
 import { test, expect, BLUEPRINT_THEMES, applyBlueprintTheme } from '../../fixtures';
 import type { Locator, Page } from '@playwright/test';
 import {
@@ -92,7 +93,7 @@ for (const theme of BLUEPRINT_THEMES) {
       await page.getByRole('menuitem', { name: 'New Player Application' }).click();
 
       const dialog = page.getByRole('dialog').filter({ hasText: 'Add a Player Application' });
-      await expect(dialog).toBeVisible();
+      await waitForDialogOpen(dialog);
       // expect: a new application defaults to embeddable, not loaded in the background
       await expect(dialog.getByRole('checkbox', { name: 'Embeddable' })).toBeChecked();
       await expect(dialog.getByRole('checkbox', { name: 'Load in Background' })).not.toBeChecked();
@@ -105,13 +106,13 @@ for (const theme of BLUEPRINT_THEMES) {
       await urlField.fill('https://example.test/{notAVariable}');
       await save.click();
       await expect(dialog.getByText('Unknown variable(s): {notAVariable}')).toBeVisible();
-      await expect(dialog).toBeVisible();
+      await waitForDialogOpen(dialog);
 
       // expect: an unterminated variable is rejected too
       await urlField.fill('https://example.test/view/{playerViewId');
       await save.click();
       await expect(dialog.getByText('URL contains unpaired or invalid braces')).toBeVisible();
-      await expect(dialog).toBeVisible();
+      await waitForDialogOpen(dialog);
 
       // expect: the Icon URL is validated the same way
       const validUrl = 'https://example.test/msel/{blueprintMselId}/view/{playerViewId}';
@@ -119,7 +120,7 @@ for (const theme of BLUEPRINT_THEMES) {
       await dialog.getByRole('textbox', { name: 'Icon URL' }).fill('{galleryUrl}/icon}.png');
       await save.click();
       await expect(dialog.getByText('URL contains unpaired or invalid braces')).toBeVisible();
-      await expect(dialog).toBeVisible();
+      await waitForDialogOpen(dialog);
 
       await dialog.getByRole('textbox', { name: 'Icon URL' }).fill('{galleryUrl}/assets/icon.png');
       await dialog.getByRole('checkbox', { name: 'Load in Background' }).check();
@@ -157,7 +158,7 @@ for (const theme of BLUEPRINT_THEMES) {
       // Edit
       await panel.getByRole('button', { name: `Edit ${app.name}` }).click();
       const dialog = page.getByRole('dialog').filter({ hasText: 'Edit Player Application' });
-      await expect(dialog).toBeVisible();
+      await waitForDialogOpen(dialog);
       // expect: the dialog opens on the application's current values
       const nameField = dialog.getByRole('textbox', { name: 'Name', exact: true });
       await expect(nameField).toHaveValue(app.name);

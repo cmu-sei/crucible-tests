@@ -24,6 +24,11 @@ on:
         required: false
         type: boolean
         default: false
+      browser:
+        description: 'Playwright project to run'
+        required: false
+        type: string
+        default: chromium
     secrets:
       DOCKERHUB_USERNAME:
         required: false
@@ -70,7 +75,10 @@ jobs:
         run: npm ci
 
       - name: Install Playwright browsers
-        run: npx playwright install --with-deps chromium
+        # Global setup signs in with Chromium whatever browser the tests use.
+        env:
+          BROWSER: ${{ inputs.browser }}
+        run: npx playwright install --with-deps chromium "$BROWSER"
 
       - name: Log in to Docker Hub
         if: env.DOCKERHUB_USERNAME != ''
@@ -103,7 +111,7 @@ jobs:
         env:
           CI: true
           CRUCIBLE_TARGET: ci
-          CRUCIBLE_BROWSERS: chromium
+          CRUCIBLE_BROWSERS: ${{ inputs.browser }}
           SPEC_PATHS: ${{ inputs.specs }}
         run: |
           # shellcheck disable=SC2086
