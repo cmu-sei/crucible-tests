@@ -90,8 +90,15 @@ for (const theme of BLUEPRINT_THEMES) {
 
       /**
        * Force a full GC, then count nodes Chrome itself reports as detached.
+       *
+       * Something still holds the section just switched away from for a moment, which can add
+       * ~1300 nodes to a count taken straight away. A pause releases it; a second GC, two
+       * animation frames or an idle callback on their own do not. A leak outlasts the pause.
        */
-      const readOnce = async () => {
+      const sample = async () => {
+        await client.send('HeapProfiler.collectGarbage');
+        // allow-wait-antipattern: nothing signals when the browser lets go of a destroyed section's DOM
+        await page.waitForTimeout(1000);
         await client.send('HeapProfiler.collectGarbage');
 
         const chunks: string[] = [];
@@ -121,21 +128,6 @@ for (const theme of BLUEPRINT_THEMES) {
           metrics.metrics.find((m) => m.name === name)?.value ?? 0;
 
         return { detached, heapMb: metric('JSHeapUsedSize') / 1024 / 1024 };
-      };
-
-      /**
-       * The lowest of three readings. The section just switched away from can still be held
-       * for a moment by its teardown, which adds up to ~1300 nodes to a reading and is gone
-       * by the next one. A leak is in every reading, so the lowest one still shows it.
-       */
-      const sample = async () => {
-        let lowest = await readOnce();
-        for (let i = 0; i < 2; i++) {
-          await page.waitForTimeout(500);
-          const reading = await readOnce();
-          if (reading.detached < lowest.detached) lowest = reading;
-        }
-        return lowest;
       };
 
       /**
