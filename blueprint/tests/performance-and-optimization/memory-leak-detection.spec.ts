@@ -26,8 +26,8 @@ import {
  *
  * 2. **Force a real GC via CDP `HeapProfiler.collectGarbage`.** `window.gc()` is
  *    `undefined` unless Chromium is launched with `--js-flags=--expose-gc`. What survives
- *    a forced collection is held by a live reference — a leak — not merely uncollected
- *    garbage.
+ *    a pause and a forced collection is held by a live reference — a leak — not merely
+ *    uncollected garbage.
  *
  * 3. **Count detached nodes from the heap snapshot's `detachedness` field**, not by
  *    subtracting `document.querySelectorAll('*')` from the `Performance.getMetrics`
@@ -53,7 +53,8 @@ import {
  * entire DOM subtree. That shape is measurable here as a straight-line slope of retained
  * detached nodes per render, accompanied by steady heap growth with no plateau; a correctly
  * torn-down subscription yields a slope of 0.0 and a flat heap. The threshold below sits far
- * enough under a real leak's magnitude to catch a dropped `takeUntil` in any MSEL section.
+ * enough under a real leak's magnitude to catch a dropped `takeUntil` in the two sections it
+ * switches between, Info and Contributors.
  */
 // Heap snapshots and forced GC come from the Chrome DevTools Protocol, which Playwright only
 // exposes for Chromium (`newCDPSession` throws on Firefox/WebKit).
@@ -90,13 +91,11 @@ for (const theme of BLUEPRINT_THEMES) {
 
       /**
        * Force a full GC, then count nodes Chrome itself reports as detached.
-       *
-       * Something still holds the section just switched away from for a moment, which can add
-       * ~1300 nodes to a count taken straight away. A pause releases it; a second GC, two
-       * animation frames or an idle callback on their own do not. A leak outlasts the pause.
        */
       const sample = async () => {
         await client.send('HeapProfiler.collectGarbage');
+        // The section just closed can outlive the first GC for a moment (~1300 nodes). A second GC,
+        // two animation frames or an idle callback don't release it; a pause does.
         // allow-wait-antipattern: nothing signals when the browser lets go of a destroyed section's DOM
         await page.waitForTimeout(1000);
         await client.send('HeapProfiler.collectGarbage');
@@ -180,15 +179,14 @@ for (const theme of BLUEPRINT_THEMES) {
         );
       }
 
-      // Least-squares slope of detached nodes against render count. A leak is a straight
-      // line with positive slope; stable memory is flat regardless of the absolute count.
-      const n = series.length;
-      const meanRenders = series.reduce((a, p) => a + p.renders, 0) / n;
-      const meanDetached = series.reduce((a, p) => a + p.detached, 0) / n;
-      const slope =
-        series.reduce((a, p) => a + (p.renders - meanRenders) * (p.detached - meanDetached), 0) /
-        series.reduce((a, p) => a + (p.renders - meanRenders) ** 2, 0);
+      // Median of the slopes between every pair of samples. A leak raises all of them; one
+      // sample that caught a briefly held section skews only its own pairs.
+      const slopes = series
+        .flatMap((p, i) => series.slice(i + 1).map((q) => (q.detached - p.detached) / (q.renders - p.renders)))
+        .sort((x, y) => x - y);
+      const slope = slopes[Math.floor(slopes.length / 2)];
 
+      const n = series.length;
       const totalRenders = blocks * rendersPerBlock;
       console.log(`slope=${slope.toFixed(1)} detached nodes/render over ${totalRenders} renders`);
 
@@ -202,7 +200,7 @@ for (const theme of BLUEPRINT_THEMES) {
         slope,
         `Info section retains ~${slope.toFixed(0)} detached DOM nodes per render ` +
           `(${series[0].detached} → ${series[n - 1].detached} over ${totalRenders} renders). ` +
-          `These survived a forced GC, so a live reference is pinning them. The usual cause ` +
+          `These survived a pause and a forced GC, so a live reference is probably pinning them. The usual cause ` +
           `is a store subscription created without takeUntil(this.unsubscribe$), which keeps ` +
           `the destroyed component's DOM alive.`
       ).toBeLessThan(20);
