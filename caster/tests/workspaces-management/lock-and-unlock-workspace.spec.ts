@@ -80,7 +80,7 @@ test.describe('Workspaces Management › Lock and Unlock Workspace', () => {
 
         // 2. Open the file and lock it
         await fileLink.click();
-        const lockButton = page.getByRole('button', { name: 'Edit this file' });
+        const lockButton = page.getByRole('button', { name: 'Edit this file', exact: true });
         const unlockButton = page.getByRole('button', { name: 'Finish editing' });
         await expect(lockButton).toBeEnabled();
         await lockButton.click();

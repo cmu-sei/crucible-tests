@@ -63,20 +63,6 @@
     "added": "2026-11-11"
   },
   {
-    "file": "caster/tests/modules-management/view-module-source-sync-failures.spec.ts",
-    "title": "dark theme > Modules Management > Update Modules From An Unknown Module ID",
-    "requires": "gitea",
-    "reason": "Needs a configured module source (requirePrecondition throws under CI when GET modules/sources is empty).",
-    "added": "2026-11-11"
-  },
-  {
-    "file": "caster/tests/modules-management/view-module-source-sync-failures.spec.ts",
-    "title": "light theme > Modules Management > Update Modules From An Unknown Module ID",
-    "requires": "gitea",
-    "reason": "Needs a configured module source (requirePrecondition throws under CI when GET modules/sources is empty).",
-    "added": "2026-11-11"
-  },
-  {
     "file": "caster/tests/projects-management/export-and-import-project.spec.ts",
     "title": "dark theme > Projects Management > Export And Import A Project With Its Settings",
     "requires": "terraform",

@@ -39,7 +39,7 @@ async function openSeededFile(
 
 /** Start editing the open file and type at its end. */
 async function typeAtEnd(page: Page, text: string): Promise<void> {
-  await page.getByRole('button', { name: 'Edit this file' }).click();
+  await page.getByRole('button', { name: 'Edit this file', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Finish editing' })).toBeVisible();
   // Monaco's own input is invisible; clicking its rendered lines focuses it.
   await page.locator('.monaco-editor .view-lines').click();
@@ -83,7 +83,7 @@ test.describe('Directories Management', () => {
     expect(saved.body.content).toBe('variable "a" {}\nvariable "b" {}\nvariable "c" {}\nvariable "d" {}');
 
     await page.getByRole('button', { name: 'Finish editing' }).click();
-    await expect(page.getByRole('button', { name: 'Edit this file' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Edit this file', exact: true })).toBeVisible();
   });
 
   test('Unsaved edits survive an update that does not change the content', async ({
@@ -118,6 +118,6 @@ test.describe('Directories Management', () => {
     );
 
     await page.getByRole('button', { name: 'Finish editing' }).click();
-    await expect(page.getByRole('button', { name: 'Edit this file' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Edit this file', exact: true })).toBeVisible();
   });
 });
