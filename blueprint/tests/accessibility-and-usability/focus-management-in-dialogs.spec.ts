@@ -12,6 +12,9 @@ import {
   tempBlueprintName,
 } from '../../test-helpers';
 
+// With reduced motion, a dialog opened from a menu loses focus to the menu's button.
+test.use({ reducedMotion: 'no-preference' });
+
 /**
  * Dialog focus management: initial focus, focus trapping, and focus restore on close.
  *

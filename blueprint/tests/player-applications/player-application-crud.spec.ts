@@ -25,6 +25,9 @@ import {
   tempBlueprintName,
 } from '../../test-helpers';
 
+// With reduced motion, a dialog opened from a menu loses focus to the menu's button.
+test.use({ reducedMotion: 'no-preference' });
+
 /**
  * Open the MSEL's Player Apps section and expand its "Player Applications" panel. The panel
  * starts collapsed, and the add button lives in the table header inside it.

@@ -20,6 +20,9 @@ import {
   sharedChildName,
 } from '../../test-helpers';
 
+// With reduced motion, a dialog opened from a menu loses focus to the menu's button.
+test.use({ reducedMotion: 'no-preference' });
+
 /**
  * The MSEL Data Fields section and its Add/Edit Data Field dialog.
  *
