@@ -12,7 +12,7 @@
 // asserts only what the dialog and the table show.
 
 import { randomUUID } from 'crypto';
-import type { Page } from '@playwright/test';
+import { APIResponse, Page } from '@playwright/test';
 import { test, expect, BLUEPRINT_THEMES, applyBlueprintTheme } from '../../fixtures';
 import {
   getBlueprintToken,
@@ -144,11 +144,15 @@ for (const theme of BLUEPRINT_THEMES) {
       await expect(dialog).toBeHidden();
     });
 
-    test('Import shows polled progress, then success, and lists the framework', async ({ blueprintAuthenticatedPage: page }) => {
+    test('Import shows polled progress, then success, and lists the framework', async ({
+      blueprintAuthenticatedPage: page,
+      browserName,
+    }) => {
       await applyBlueprintTheme(page, theme);
       await gotoBlueprintAdminSection(page, 'Competencies');
       const dialog = await openImportDialog(page);
-      await chooseFile(page, nativeFrameworkFile(frameworkName, uniqueIdNumber()), true);
+      const file = nativeFrameworkFile(frameworkName, uniqueIdNumber());
+      await chooseFile(page, file, true);
 
       // A three-item import finishes long before the first progress poll, so the progress bar
       // would never be seen. Let the request reach the API but hold its response: the dialog
@@ -156,7 +160,14 @@ for (const theme of BLUEPRINT_THEMES) {
       let releaseImport!: () => void;
       const importHeld = new Promise<void>((resolve) => (releaseImport = resolve));
       await page.route(/\/api\/competencyframeworks\/import-json/i, async (route) => {
-        const response = await route.fetch();
+        let response: APIResponse;
+        if (browserName === 'webkit') {
+          // WebKit leaves the file's contents out of an intercepted upload, so send the file here.
+          const { 'content-type': _type, 'content-length': _length, ...headers } = route.request().headers();
+          response = await page.request.post(route.request().url(), { headers, multipart: { file } });
+        } else {
+          response = await route.fetch();
+        }
         await importHeld;
         await route.fulfill({ response });
       });

@@ -1,7 +1,7 @@
 // Copyright 2026 Carnegie Mellon University. All Rights Reserved.
 // Released under a MIT (SEI)-style license. See LICENSE.md in the project root for license information.
 
-import { test as base, expect as baseExpect, Page, Locator } from '@playwright/test';
+import { test as playwrightBase, expect as baseExpect, Browser, BrowserContext, Page, Locator } from '@playwright/test';
 import { loadCrucibleEnv } from './load-env';
 import { refreshAppAuthState, savedSessionState, stateMtime } from './auth-state';
 
@@ -678,6 +678,80 @@ export function requireAppSources(condition: unknown, reason: string): void {
   }
 
   base.skip(true, reason);
+}
+
+/**
+ * Keep WebKit able to open the apps' plain-http URLs after it has shown a Keycloak page.
+ *
+ * Keycloak sends HSTS with its static files whatever the realm's own setting is.
+ * WebKit applies HSTS to `localhost` on every port, so once a login page has loaded it
+ * upgrades `http://localhost:4310` to https and the navigation fails with a TLS
+ * handshake error. Chromium and Firefox don't apply HSTS to localhost.
+ */
+async function dropKeycloakHsts(context: BrowserContext): Promise<void> {
+  // On minikube Keycloak shares its origin with the apps, under its own path.
+  const resources = `${Services.Keycloak.replace(/\/$/, '')}/resources/`;
+  // A glob, not a function: a function makes every request of the page pass through the test process.
+  await context.route(`${resources}**`, async (route) => {
+    try {
+      const response = await route.fetch();
+      const { 'strict-transport-security': _hsts, ...headers } = response.headers();
+      await route.fulfill({ response, headers });
+    } catch {
+      // The page moved on or the test ended while the file was loading.
+      await route.abort().catch(() => {});
+    }
+  });
+}
+
+/**
+ * Playwright's `test`, which every app's fixtures extend. On WebKit each context,
+ * including one a spec opens itself, ignores Keycloak's HSTS.
+ */
+export const base = playwrightBase.extend<{}, { browser: Browser }>({
+  browser: [
+    async ({ browser, browserName }, use) => {
+      if (browserName === 'webkit') {
+        const newContext = browser.newContext.bind(browser);
+        browser.newContext = async (options) => {
+          const context = await newContext(options);
+          await dropKeycloakHsts(context);
+          return context;
+        };
+      }
+      await use(browser);
+    },
+    { scope: 'worker' },
+  ],
+});
+
+/**
+ * Wait for a Material dialog to finish opening, not just to become visible.
+ *
+ * When its open animation ends, Material moves focus into the dialog: to the
+ * cdkFocusInitial Save button, or, because Save starts disabled on a pristine form,
+ * to the dialog container itself. A fill() that starts before then loses focus
+ * partway through, and in Firefox and WebKit the text never reaches the field, which leaves
+ * Save disabled. Once focus is inside the dialog, that move has already happened.
+ * @param dialog - The dialog, or the mat-dialog-container that holds it
+ * @param timeout - How long to wait for each of visibility and focus
+ */
+export async function waitForDialogOpen(dialog: Locator, timeout: number = 5000): Promise<void> {
+  await baseExpect(dialog).toBeVisible({ timeout });
+  await baseExpect
+    .poll(
+      () => dialog.evaluate(el => (el.closest('mat-dialog-container') ?? el).contains(document.activeElement)),
+      { timeout },
+    )
+    .toBe(true);
+}
+
+/**
+ * The name `browserName` suggests for a download the app calls `name`. Playwright's
+ * WebKit replaces its spaces with underscores.
+ */
+export function downloadName(name: string, browserName: string): string {
+  return browserName === 'webkit' ? name.replace(/ /g, '_') : name;
 }
 
 /**

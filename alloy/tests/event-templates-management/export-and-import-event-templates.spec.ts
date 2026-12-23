@@ -6,16 +6,13 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { Page } from '@playwright/test';
 import { test, expect } from '../../fixtures';
-import { authenticateWithKeycloak, Services } from '../../../shared-fixtures';
+import { authenticateWithKeycloak, downloadName, Services } from '../../../shared-fixtures';
 import {
   ALLOY_THEMES,
   applyAlloyTheme,
   createTestEventTemplate,
   deleteEventTemplatesByPattern,
 } from '../../test-helpers';
-
-/** Every template these tests create or import starts with this, so the cleanup's search finds them all. */
-const PREFIX = 'Export Source';
 
 /** The id of the one listed template named exactly `name`, read from its "Copy: <id>" button. */
 async function templateIdOf(page: Page, name: string): Promise<string> {
@@ -41,17 +38,17 @@ for (const theme of ALLOY_THEMES) {
     test.beforeEach(async ({ page }) => {
       await authenticateWithKeycloak(page, Services.Alloy.UI);
       await applyAlloyTheme(page, theme);
-      templateName = `${PREFIX} ${Date.now()}`;
+      // Every template a test creates or imports starts with this name, which no other worker's does.
+      templateName = `Export Source ${test.info().parallelIndex}-${Date.now()}`;
       await createTestEventTemplate(page, templateName);
     });
 
     test.afterEach(async ({ page }) => {
       // Removes the source template and every copy an import made of it ("<name> - <user>").
       await deleteEventTemplatesByPattern(page, templateName);
-      await deleteEventTemplatesByPattern(page, PREFIX);
     });
 
-    test('Export and Import Event Templates', async ({ page }, testInfo) => {
+    test('Export and Import Event Templates', async ({ page, browserName }, testInfo) => {
       // 1. Navigate to admin Event Templates section
       await page.goto(`${Services.Alloy.UI}/admin`);
       await expect(page.getByRole('heading', { name: 'Administration' })).toBeVisible();
@@ -77,7 +74,7 @@ for (const theme of ALLOY_THEMES) {
 
       // expect: "<template name>.json" downloads, holding the template as a JSON object, and the dialog closes
       const download = await downloadPromise;
-      expect(download.suggestedFilename()).toBe(`${templateName}.json`);
+      expect(download.suggestedFilename()).toBe(downloadName(`${templateName}.json`, browserName));
       const exportPath = testInfo.outputPath(download.suggestedFilename());
       await download.saveAs(exportPath);
       const exported = JSON.parse(await readFile(exportPath, 'utf8'));

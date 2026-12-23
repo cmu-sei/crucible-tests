@@ -10,13 +10,15 @@ import { ALLOY_THEMES, applyAlloyTheme, deleteEventTemplatesByPattern, waitForDi
 
 for (const theme of ALLOY_THEMES) {
   test.describe(`${theme} theme › Event Templates Management`, () => {
-    const DELETE_PREFIX = 'ToDelete';
+    let uniqueName: string;
 
     test.afterEach(async ({ page }) => {
-      await deleteEventTemplatesByPattern(page, DELETE_PREFIX);
+      await deleteEventTemplatesByPattern(page, uniqueName);
     });
 
     test('Delete Event Template', async ({ page }) => {
+      uniqueName = `ToDelete ${test.info().parallelIndex}-${Date.now()}`;
+
       // 1. Navigate to admin Event Templates section
       await authenticateWithKeycloak(page, Services.Alloy.UI);
       await applyAlloyTheme(page, theme);
@@ -25,8 +27,7 @@ for (const theme of ALLOY_THEMES) {
       await expect(page.getByRole('table')).toBeVisible();
 
       // 2. Create a new template via the "Add Event Template" dialog (PR #711).
-      //    The name is given a unique prefix so afterEach can clean up if delete fails.
-      const uniqueName = `${DELETE_PREFIX} ${Date.now()}`;
+      //    Its name is unique, so afterEach can clean up if the delete fails.
       const createDialog = page.getByRole('dialog', { name: 'Add Event Template' });
       await page.getByRole('button', { name: 'Add Event Template' }).click();
       await waitForDialogOpen(createDialog);

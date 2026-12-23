@@ -1306,29 +1306,23 @@ This updated test plan covers recent feature additions including: configurable b
 **File:** `topomojo/tests/admin/admin-create-apikey.spec.ts`
 
 **Steps:**
-  1. Navigate to admin API keys page
-    - expect: API keys list is displayed
-  2. Click 'Create API Key' button
-    - expect: API key creation form opens
-  3. Enter API key name and select permissions
-    - expect: Form accepts input
-  4. Click 'Create' button
-    - expect: API key is created
-    - expect: API key value is displayed
-    - expect: User can copy API key
+  1. Open the admin Users page and view a user's details
+    - expect: The user's API keys section is displayed with no keys
+  2. Click 'Generate'
+    - expect: The key is listed with its creation time
+    - expect: The API key value is displayed to copy
 
 #### 8.26. Admin - Revoke API Key
 
 **File:** `topomojo/tests/admin/admin-revoke-apikey.spec.ts`
 
 **Steps:**
-  1. Navigate to admin API keys page with existing keys
-    - expect: API keys list displays
-  2. Click 'Revoke' button on an API key
-    - expect: Confirmation dialog appears
-  3. Confirm revocation
-    - expect: API key is revoked
-    - expect: API key is removed from list or marked as revoked
+  1. View the details of a user with an API key
+    - expect: The key is listed
+  2. Click 'Delete' on the key, then 'Cancel'
+    - expect: The key is still listed
+  3. Click 'Delete' on the key, then 'Confirm'
+    - expect: The key is removed from the list
 
 #### 8.27. Admin - Log Viewer
 

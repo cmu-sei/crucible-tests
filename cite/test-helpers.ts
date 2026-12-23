@@ -2,7 +2,7 @@
 // Released under a MIT (SEI)-style license. See LICENSE.md in the project root for license information.
 
 import { Locator, Page, expect } from '@playwright/test';
-import { Services, waitForFirstVisible, settleForResponse } from '../shared-fixtures';
+import { Services, waitForFirstVisible, settleForResponse, waitForDialogOpen } from '../shared-fixtures';
 
 /**
  * Helper utilities for CITE tests
@@ -94,26 +94,7 @@ export async function navigateToAdminSection(page: Page, section?: string): Prom
   }
 }
 
-/**
- * Wait for a Material dialog to finish opening, not just to become visible.
- *
- * When its open animation ends, Material moves focus into the dialog: to the
- * cdkFocusInitial Save button, or, because Save starts disabled on a pristine form,
- * to the dialog container itself. A fill() that starts before then loses focus
- * partway through, and in Firefox the text never reaches the field, which leaves
- * Save disabled. Once focus is inside the dialog, that move has already happened.
- * @param dialog - The dialog, or the mat-dialog-container that holds it
- * @param timeout - How long to wait for each of visibility and focus
- */
-export async function waitForDialogOpen(dialog: Locator, timeout: number = 5000): Promise<void> {
-  await expect(dialog).toBeVisible({ timeout });
-  await expect
-    .poll(
-      () => dialog.evaluate(el => (el.closest('mat-dialog-container') ?? el).contains(document.activeElement)),
-      { timeout },
-    )
-    .toBe(true);
-}
+export { waitForDialogOpen };
 
 /**
  * Record the text frames the page's WebSockets receive, CITE's SignalR hub included, so a test

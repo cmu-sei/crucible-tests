@@ -6,6 +6,7 @@
 
 import { test, expect, Services, BLUEPRINT_THEMES, applyBlueprintTheme } from '../../fixtures';
 import { getBlueprintToken, tempBlueprintName,
+  deleteInjectTypeAndCatalogs,
   acquireAdminCatalogLock,
   releaseAdminCatalogLock,
 } from '../../test-helpers';
@@ -19,10 +20,6 @@ for (const theme of BLUEPRINT_THEMES) {
       await acquireAdminCatalogLock();
     });
 
-    test.afterEach(async () => {
-      await releaseAdminCatalogLock();
-    });
-
     // Unique per run so concurrent runs / leftovers from an interrupted prior run never
     // collide, and the teardown purge auto-sweeps by the tempBlueprintName shape.
     let INJECT_TYPE_NAME: string;
@@ -33,23 +30,16 @@ for (const theme of BLUEPRINT_THEMES) {
       INJECT_TYPE_NAME_EDITED = `${INJECT_TYPE_NAME} (Edited)`;
     });
 
-    // Safety-net cleanup via the API in afterEach so a mid-test failure still cleans up —
-    // the test body itself also deletes the inject type through the UI (that IS the point
-    // of this spec), so this is an idempotent no-op on the happy path.
+    // Cleanup runs in afterEach so a mid-test failure still deletes what this test created, and
+    // before the lock is released, since every delete broadcasts to open admin pages.
+    // The test deletes these through the UI itself, so this finds nothing when it passes.
     test.afterEach(async () => {
-      const token = await getBlueprintToken();
-      const headers = { Authorization: `Bearer ${token}` };
-
-      const response = await fetch(`${Services.Blueprint.API}/api/injectTypes`, { headers });
-      if (!response.ok) return;
-
-      for (const record of (await response.json()) as Array<{ id: string; name: string }>) {
-        if (record.name === INJECT_TYPE_NAME || record.name === INJECT_TYPE_NAME_EDITED) {
-          await fetch(`${Services.Blueprint.API}/api/injectTypes/${record.id}`, {
-            method: 'DELETE',
-            headers,
-          });
-        }
+      try {
+        const token = await getBlueprintToken();
+        await deleteInjectTypeAndCatalogs(token, INJECT_TYPE_NAME);
+        await deleteInjectTypeAndCatalogs(token, INJECT_TYPE_NAME_EDITED);
+      } finally {
+        await releaseAdminCatalogLock();
       }
     });
 

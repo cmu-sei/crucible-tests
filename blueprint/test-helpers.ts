@@ -1378,10 +1378,10 @@ export async function findMselRowByName(page: Page, name: string) {
 
 /**
  * One of the Event Dashboard's mission cards, by the heading it carries: `JOIN`, `LAUNCH`,
- * `BUILD`, `ASSESS`, or one of the empty states, `NO ACCESS` and `NOT LOADED`.
+ * `BUILD`, `ASSESS`, or the empty state `NOT LOADED`.
  *
- * Each card is a `<div class="mission-card" role="button" tabindex="…">` (dashboard.component.html),
- * so the returned locator is the element that takes focus and the click. Its accessible name is
+ * Each card is an `<a class="mission-card">` link, and the empty state is a plain `<div>`
+ * (dashboard.component.html), so the returned locator is the element that takes focus and the click. Its accessible name is
  * all of its text run together ("BUILD Design & Planning 5 Events Draft …"), which changes with
  * the counts, so the card is matched by its exact `<h2>` heading instead. The capability cards
  * above the grid are `.value-card`s with `<h3>` headings and are never matched.
@@ -1726,8 +1726,7 @@ export async function setAdminUserRole(
 // API seeders for the admin-catalog specs' preconditions, so a spec drives a dialog only when
 // that dialog is what it tests. Seed *while holding* `acquireAdminCatalogLock`: every create
 // broadcasts to open admin sessions, which is exactly what the lock keeps away from another
-// worker's admin page. The specs delete these by name in afterEach (DELETE /api/injectTypes/{id},
-// /api/catalogs/{id}).
+// worker's admin page, and delete them with `deleteInjectTypeAndCatalogs` before releasing it.
 
 /** Create an inject type (no DataFields) via `POST /api/injectTypes`. */
 export async function createInjectType(
@@ -1783,6 +1782,33 @@ export async function createCatalogInject(
 }
 
 /**
+ * Delete the inject type named exactly `name`, with every inject and catalog that uses it. Pass a
+ * `tempBlueprintName` only: whatever uses a type that one test made up is that test's own,
+ * including the copies and uploads the API names itself. Does nothing if the type is already gone.
+ *
+ * The API refuses (409) to delete a type that an inject or a catalog still uses, and an inject
+ * outlives its catalog, so the type goes last.
+ */
+export async function deleteInjectTypeAndCatalogs(token: string, name: string): Promise<void> {
+  const call = async (path: string, method: ApiOpts['method'] = 'GET') => {
+    const r = await blueprintCall<any>(token, path, { method });
+    // A record the page's own delete has just removed is gone, which is what this wants.
+    if (!r.ok && !(method === 'DELETE' && r.status === 404)) throw new Error(`deleteInjectTypeAndCatalogs: ${method} ${path} failed (${r.status}): ${r.text}`);
+    return r.data;
+  };
+
+  const type = (await call('/api/injectTypes')).find((t: any) => t.name === name);
+  if (!type) return;
+  for (const inject of await call(`/api/injecttypes/${type.id}/injects`)) {
+    await call(`/api/injects/${inject.id}`, 'DELETE');
+  }
+  for (const catalog of (await call('/api/catalogs')).filter((c: any) => c.injectTypeId === type.id)) {
+    await call(`/api/catalogs/${catalog.id}`, 'DELETE');
+  }
+  await call(`/api/injectTypes/${type.id}`, 'DELETE');
+}
+
+/**
  * Serialize the specs that drive Blueprint's **admin Catalogs / Inject Types** pages.
  *
  * These pages are not safely concurrent, and the reason is on the application side, not
@@ -1812,7 +1838,10 @@ export async function createCatalogInject(
  * Usage — in a spec that touches the admin Catalogs or Inject Types pages:
  * ```ts
  * test.beforeEach(async () => { await acquireAdminCatalogLock(); });
- * test.afterEach(async () => { await releaseAdminCatalogLock(); });
+ * test.afterEach(async () => {
+ *   try { await deleteInjectTypeAndCatalogs(await getBlueprintToken(), INJECT_TYPE_NAME); }
+ *   finally { await releaseAdminCatalogLock(); }
+ * });
  * ```
  */
 const ADMIN_LOCK_PATH = path.join(os.tmpdir(), 'blueprint-admin-catalog.lock');
@@ -1935,9 +1964,9 @@ export async function purgeAllBlueprintTestData(): Promise<void> {
       console.warn(`[Blueprint purge] Unit list failed (${unitsRes.status}); units not purged.`);
     }
 
-    // Catalogs and inject types are global admin records, and the admin-catalog specs
-    // clean up *inline at the end of the test body* rather than in an afterEach — so any
-    // mid-test failure leaks them. That is not hypothetical: an interrupted run left a
+    // Catalogs and inject types are global admin records. The admin-catalog specs delete
+    // their own in afterEach, but a run that is killed leaks them (and an inject type that a
+    // leaked inject still uses can't be deleted here). An interrupted run once left a
     // "Copy Inject Test Catalog" plus six inject types behind, and the leftover catalog
     // then broke `copy-inject.spec.ts` on the following run (its "Add Inject" button
     // resolved to a hidden one inside the stale catalog's collapsed panel). Purge them

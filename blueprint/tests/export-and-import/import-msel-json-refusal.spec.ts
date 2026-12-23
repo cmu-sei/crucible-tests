@@ -16,28 +16,29 @@ import { getBlueprintToken, deleteMsel, tempBlueprintName } from '../../test-hel
 test.describe('MSEL JSON import refusal', () => {
   let token: string;
   let filePath: string;
-  let mselIdsBefore: Set<string>;
+  let marker: string;
 
-  async function mselIds(): Promise<Set<string>> {
+  /** The MSELs made from this test's file, by the description only it has. */
+  async function importedMselIds(): Promise<string[]> {
     const res = await fetch(`${Services.Blueprint.API}/api/msels`, {
       headers: { Authorization: `Bearer ${token}` },
     });
     expect(res.ok, `listing MSELs failed: ${res.status}`).toBe(true);
-    return new Set(((await res.json()) as { id: string }[]).map((m) => m.id));
+    const msels = (await res.json()) as { id: string; description?: string | null }[];
+    return msels.filter((m) => m.description === marker).map((m) => m.id);
   }
 
   test.beforeEach(async () => {
     token = await getBlueprintToken();
-    filePath = path.join(os.tmpdir(), `${tempBlueprintName('TestBP-NotAMsel')}.json`);
-    fs.writeFileSync(filePath, JSON.stringify({ not: 'a msel' }));
-    mselIdsBefore = await mselIds();
+    marker = tempBlueprintName('TestBP-NotAMsel');
+    filePath = path.join(os.tmpdir(), `${marker}.json`);
+    // No id and no name, which is how Blueprint tells that a file isn't a MSEL.
+    fs.writeFileSync(filePath, JSON.stringify({ not: 'a msel', Description: marker }));
   });
 
   test.afterEach(async () => {
     // a Blueprint without the check makes a MSEL from the file; leave nothing behind either way
-    for (const id of await mselIds()) {
-      if (!mselIdsBefore.has(id)) await deleteMsel(token, id);
-    }
+    for (const id of await importedMselIds()) await deleteMsel(token, id);
     if (filePath && fs.existsSync(filePath)) fs.unlinkSync(filePath);
   });
 
@@ -65,6 +66,6 @@ test.describe('MSEL JSON import refusal', () => {
     const dialog = page.getByRole('dialog');
     await expect(dialog.getByRole('alert')).toContainText('The file is not a Blueprint MSEL. Upload a file downloaded from Blueprint.');
 
-    expect(await mselIds()).toEqual(mselIdsBefore);
+    expect(await importedMselIds()).toEqual([]);
   });
 });

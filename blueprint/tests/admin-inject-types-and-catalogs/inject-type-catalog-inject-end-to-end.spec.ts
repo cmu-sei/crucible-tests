@@ -6,9 +6,11 @@
 
 import { test, expect, Services, BLUEPRINT_THEMES, applyBlueprintTheme } from '../../fixtures';
 import { getBlueprintToken, tempBlueprintName,
+  deleteInjectTypeAndCatalogs,
   acquireAdminCatalogLock,
   releaseAdminCatalogLock,
 } from '../../test-helpers';
+import { waitForDialogOpen } from '../../../shared-fixtures';
 
 for (const theme of BLUEPRINT_THEMES) {
     test.describe(`${theme} theme › Admin - Inject Types and Catalogs Management`, () => {
@@ -17,10 +19,6 @@ for (const theme of BLUEPRINT_THEMES) {
     // app-inject-list mounted per row). See acquireAdminCatalogLock in test-helpers.
     test.beforeEach(async () => {
       await acquireAdminCatalogLock();
-    });
-
-    test.afterEach(async () => {
-      await releaseAdminCatalogLock();
     });
 
     // Unique per run so concurrent runs / leftovers from an interrupted prior run never
@@ -35,31 +33,15 @@ for (const theme of BLUEPRINT_THEMES) {
       INJECT_NAME = tempBlueprintName('E2eInj');
     });
 
-    // Safety-net cleanup via the API in afterEach so a mid-test failure still cleans up —
-    // the test body itself also deletes the catalog and inject type through the UI as
-    // part of exercising delete functionality (that IS the point of this end-to-end spec),
-    // so these calls are idempotent no-ops on the happy path. Catalogs are deleted before
-    // inject types: deleting an inject type CASCADE-DELETES every catalog that still
-    // references it.
+    // Cleanup runs in afterEach so a mid-test failure still deletes what this test created, and
+    // before the lock is released, since every delete broadcasts to open admin pages.
+    // The test deletes these through the UI itself, so this finds nothing when it passes.
     test.afterEach(async () => {
-      const token = await getBlueprintToken();
-      const headers = { Authorization: `Bearer ${token}` };
-
-      for (const [endpoint, name] of [
-        ['/api/catalogs', CATALOG_NAME],
-        ['/api/injectTypes', INJECT_TYPE_NAME],
-      ] as const) {
-        const response = await fetch(`${Services.Blueprint.API}${endpoint}`, { headers });
-        if (!response.ok) continue;
-
-        for (const record of (await response.json()) as Array<{ id: string; name: string }>) {
-          if (record.name === name) {
-            await fetch(`${Services.Blueprint.API}${endpoint}/${record.id}`, {
-              method: 'DELETE',
-              headers,
-            });
-          }
-        }
+      try {
+        const token = await getBlueprintToken();
+        await deleteInjectTypeAndCatalogs(token, INJECT_TYPE_NAME);
+      } finally {
+        await releaseAdminCatalogLock();
       }
     });
 
@@ -212,6 +194,7 @@ for (const theme of BLUEPRINT_THEMES) {
         'input[formControlName="name"], input[placeholder*="Name"]'
       ).first();
       await expect(injectTypeNameField).toBeVisible({ timeout: 5000 });
+      await waitForDialogOpen(page.getByRole('dialog'));
       await injectTypeNameField.fill(INJECT_TYPE_NAME);
 
       const injectTypeDescField = page.locator(
@@ -240,6 +223,7 @@ for (const theme of BLUEPRINT_THEMES) {
 
       const catalogNameField = page.locator('input[placeholder*="Name"]').first();
       await expect(catalogNameField).toBeVisible({ timeout: 5000 });
+      await waitForDialogOpen(page.getByRole('dialog'));
       await catalogNameField.fill(CATALOG_NAME);
 
       const catalogDescField = page.locator(
@@ -251,8 +235,7 @@ for (const theme of BLUEPRINT_THEMES) {
       // Select this spec's own inject type by name — the option list is global across
       // concurrently-running specs, so picking the globally-first option (rather than
       // filtering by name) would bind this catalog to a sibling spec's inject type. That
-      // sibling's teardown then CASCADE-DELETEs this catalog the moment it deletes its
-      // own inject type. There is deliberately no unfiltered ".first()" fallback here: if
+      // sibling's cleanup then deletes this catalog along with its own inject type. There is deliberately no unfiltered ".first()" fallback here: if
       // this spec's own option isn't present, that is a real failure, not something to
       // paper over.
       const injectTypeCombobox = page.getByRole('combobox', { name: /Inject Type/i }).first();
@@ -293,6 +276,7 @@ for (const theme of BLUEPRINT_THEMES) {
       // 9. Fill in the required fields
       const injectNameInput = page.locator('input[title="The Name of the Inject"]').first();
       await expect(injectNameInput).toBeVisible({ timeout: 5000 });
+      await waitForDialogOpen(page.getByRole('dialog'));
       await injectNameInput.fill(INJECT_NAME);
 
       const injectDescInput = page.locator('input[title="The Description of the Inject"]').first();

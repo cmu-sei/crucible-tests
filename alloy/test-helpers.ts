@@ -203,6 +203,18 @@ export async function findEventTemplateEditButton(page: Page, name: string, time
   return editButton;
 }
 
+/** Confirm a template's delete and wait for the API to do it; the dialog closes, and the row stays, before then. */
+async function confirmTemplateDelete(page: Page, confirmDialog: Locator): Promise<void> {
+  const [response] = await Promise.all([
+    page.waitForResponse(
+      (r) => r.request().method() === 'DELETE' && r.url().includes('/api/eventtemplates'),
+      { timeout: 10000 }
+    ),
+    confirmDialog.getByRole('button', { name: 'Delete' }).click(),
+  ]);
+  if (!response.ok()) throw new Error(`DELETE ${response.url()} failed (${response.status()})`);
+}
+
 /**
  * Delete an event template by name via the admin UI.
  * Handles the confirmation dialog and waits for the row to disappear.
@@ -231,7 +243,7 @@ export async function deleteEventTemplateByName(page: Page, name: string): Promi
 
     const confirmDialog = page.getByRole('dialog', { name: 'Delete Event Template' });
     await expect(confirmDialog).toBeVisible({ timeout: 5000 });
-    await confirmDialog.getByRole('button', { name: 'Delete' }).click();
+    await confirmTemplateDelete(page, confirmDialog);
 
     await expect(editDialog).not.toBeVisible({ timeout: 10000 });
 
@@ -245,7 +257,8 @@ export async function deleteEventTemplateByName(page: Page, name: string): Promi
 
 /**
  * Delete all event templates matching a name pattern via the admin UI.
- * Searches across paginated results by searching for matching names.
+ * Searches across paginated results by searching for matching names. It deletes every
+ * match, whoever made it, so pass a name only the calling test uses.
  */
 export async function deleteEventTemplatesByPattern(page: Page, searchTerm: string): Promise<number> {
   let deletedCount = 0;
@@ -255,12 +268,10 @@ export async function deleteEventTemplatesByPattern(page: Page, searchTerm: stri
     await ensureOnAdminPage(page);
 
     const searchBox = page.getByRole('textbox', { name: 'Search' });
-    await searchBox.pressSequentially(searchTerm);
     // Only ever touch templates whose name contains the term: until the list has
     // filtered, the first Edit button can be another (concurrent) test's template.
     const escaped = searchTerm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const matchingEdit = page.getByRole('button', { name: new RegExp(`^Edit: .*${escaped}`, 'i') });
-    await expect(matchingEdit.first()).toBeVisible({ timeout: 5000 }).catch(() => {});
 
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
       const openDialog = page.getByRole('dialog').first();
@@ -269,11 +280,16 @@ export async function deleteEventTemplatesByPattern(page: Page, searchTerm: stri
         await expect(openDialog).not.toBeVisible({ timeout: 3000 });
       }
 
+      // Search on every pass: the list drops its search after a delete, which leaves the
+      // rest of the matches on a later page.
+      await searchBox.fill('');
+      await searchBox.pressSequentially(searchTerm);
       const editButton = matchingEdit.first();
-      if (!(await editButton.isVisible().catch(() => false))) {
+      if (!(await editButton.waitFor({ timeout: attempt ? 2000 : 5000 }).then(() => true, () => false))) {
         break;
       }
 
+      const title = (await editButton.getAttribute('title')) ?? '';
       await editButton.click();
 
       const editDialog = page.getByRole('dialog', { name: 'Edit Event Template' });
@@ -292,9 +308,11 @@ export async function deleteEventTemplatesByPattern(page: Page, searchTerm: stri
       if (!(await confirmDialog.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false))) {
         break;
       }
-      await confirmDialog.getByRole('button', { name: 'Delete' }).click();
+      await confirmTemplateDelete(page, confirmDialog);
 
       await editDialog.waitFor({ state: 'hidden', timeout: 10000 }).catch(() => {});
+      // Wait for the row to go too, so the next pass can't pick it again.
+      await expect(page.getByRole('button', { name: title, exact: true })).toHaveCount(0, { timeout: 10000 });
 
       deletedCount++;
     }

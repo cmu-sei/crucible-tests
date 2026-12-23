@@ -30,7 +30,7 @@ import {
 } from '../../test-helpers';
 
 const DASHBOARD_PENDING = ['join-card', 'build-card', 'assess-card'].map(
-  (card) => `.${card} > .card-footer > .mat-primary[color="primary"] > .mdc-button__label`
+  (card) => `.${card} > .card-footer > .card-action`
 );
 
 const LEARN_MORE_HOVERED_PENDING = '.value-card[role="button"]:nth-child(1) > .learn-more > span';
@@ -76,7 +76,7 @@ test.describe('Accessibility and Usability', () => {
     mselId = (await createMsel(token)).id;
     await createRenderableScenarioEvent(token, mselId, eventText, { deltaSeconds: 300 });
     // The dashboard's JOIN and ASSESS cards render dimmed (.disabled-card, opacity 0.6) and
-    // without their footer buttons' live colours when the user has nothing to join or assess,
+    // without their actions' live colours when the user has nothing to join or assess,
     // which would make this sweep depend on the database. One deployed MSEL with a Player view
     // and the admin on a team enables both: it is on my-join-msels (JOIN), and as a deployed
     // MSEL visible to a system admin it is on the assess list (ASSESS).
@@ -102,17 +102,17 @@ test.describe('Accessibility and Usability', () => {
         await expect(page.locator(card)).toBeVisible({ timeout: 30000 });
         await expect(page.locator(card)).not.toHaveClass(/disabled-card/, { timeout: 30000 });
       }
-      // Pending upstream: the mission cards' footer buttons (Join Event, Manage Events, Assess
+      // Pending upstream: the mission cards' actions (Join Events, Manage Events, Assess
       // Events) are primary text on the cards' --mat-sys-surface-container, short of AA's 4.5:1
       // for normal text in both themes: #0078af on #eeeeee (4.2:1) in light, #00a3ee on
-      // #3d3d3d (3.86:1) in dark. Pinned here so the rest of the sweep runs; when the buttons
+      // #3d3d3d (3.86:1) in dark. Pinned here so the rest of the sweep runs; when the actions
       // or the card background change to pass, this fails and the list should be emptied.
       await expectNoContrastViolations(page, `${theme} dashboard`, { pending: DASHBOARD_PENDING });
 
       // The capability cards' "Click to learn more" is transparent until its card is hovered,
       // so it is only measured with the pointer on a card, after the fade-in.
       // Pending upstream: on hover it is primary text on --mat-sys-surface-container-high, short
-      // of AA's 4.5:1 for its 12px text. Pinned like the buttons above.
+      // of AA's 4.5:1 for its 12px text. Pinned like the actions above.
       const capabilityCard = page.locator('.value-card').first();
       await capabilityCard.hover();
       await expect(capabilityCard.locator('.learn-more')).toHaveCSS('opacity', '1');
