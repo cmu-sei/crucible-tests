@@ -753,6 +753,10 @@ export async function waitForDialogOpen(dialog: Locator, timeout: number = 10000
  */
 export function recordHubInvocations(page: Page): { completed: (target: string) => boolean } {
   const open = new Set<Set<string>>(); // per open socket, the targets the hub has answered
+  // Leaving a document closes its sockets, but Playwright may not report those closes.
+  page.on('request', (request) => {
+    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) open.clear();
+  });
   page.on('websocket', (socket) => {
     const done = new Set<string>();
     open.add(done);

@@ -98,6 +98,7 @@ for (const theme of GALLERY_THEMES) {
           const res = await ctx.get(`${Services.Gallery.API}/api/users`, {
             headers: { Authorization: `Bearer ${token}` },
           });
+          if (!res.ok()) throw new Error(`Failed to list Gallery users: ${res.status()}`);
           return ((await res.json()) as unknown[]).length;
         });
         return (await rangeLabel.textContent())?.trim().endsWith(`of ${count}`);
