@@ -18,7 +18,7 @@ VM API record on that team, with the theme in the seeded name. The seeding
 token comes from `getPlayerToken()` and covers both the Player and VM APIs.
 
 The record has no hypervisor VM behind it, so `/vm/{id}/console` renders the
-options bar and stays "Connecting". The matching `afterAll` calls `cleanup()`,
+options bar and ends on its error screen. The matching `afterAll` calls `cleanup()`,
 which deletes the VM and the view.
 
 ## Theme Coverage
@@ -66,7 +66,7 @@ Compliant same-hue alternatives would be `#7999CF` (4.50:1) or `#90AAD7`
 Route: `/vm/:vmId/console`
 
 On navigation, the console component (`app-console` — options bar plus the
-screen/canvas area, or the "Connecting…" / power-state overlay) must render
+screen/canvas area, or the error or power-state screen) must render
 **on its own**, without the user having to click into or focus the window.
 
 ### Regression covered
@@ -83,7 +83,7 @@ stayed unrendered (only Angular placeholder comments).
 - **Console renders without window focus** — navigate to
   `/vm/{seededVmId}/console` and, without dispatching any click or focus, assert
   `app-console` becomes visible with its options bar ("Console options" gear)
-  and the "Connecting" overlay, and that "VM Not Found" is absent. (The seeded
+  and the error screen, and that "VM Not Found" is absent. (The seeded
   record has no hypervisor VM; the test asserts the component renders, not that
   the remote screen connects.)
 - **Console shows "VM Not Found" for an invalid VM id** — navigate to

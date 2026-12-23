@@ -8,6 +8,7 @@ import { test, expect, Services, BLUEPRINT_THEMES, applyBlueprintTheme } from '.
 import { getBlueprintToken, tempBlueprintName,
   createInjectType,
   createCatalog,
+  deleteInjectTypeAndCatalogs,
   acquireAdminCatalogLock,
   releaseAdminCatalogLock,
 } from '../../test-helpers';
@@ -19,10 +20,6 @@ for (const theme of BLUEPRINT_THEMES) {
     // app-inject-list mounted per row). See acquireAdminCatalogLock in test-helpers.
     test.beforeEach(async () => {
       await acquireAdminCatalogLock();
-    });
-
-    test.afterEach(async () => {
-      await releaseAdminCatalogLock();
     });
 
     // Unique per run so concurrent runs / leftovers from an interrupted prior run never
@@ -40,28 +37,14 @@ for (const theme of BLUEPRINT_THEMES) {
       await createCatalog(token, { name: CATALOG_NAME, injectTypeId: injectType.id });
     });
 
-    // Cleanup runs in afterEach (not inline at the end of the test body) so a mid-test
-    // failure still deletes what this test created. Catalogs are deleted before inject
-    // types: deleting an inject type CASCADE-DELETES every catalog that still references it.
+    // Cleanup runs in afterEach so a mid-test failure still deletes what this test created, and
+    // before the lock is released, since every delete broadcasts to open admin pages.
     test.afterEach(async () => {
-      const token = await getBlueprintToken();
-      const headers = { Authorization: `Bearer ${token}` };
-
-      for (const [endpoint, name] of [
-        ['/api/catalogs', CATALOG_NAME],
-        ['/api/injectTypes', INJECT_TYPE_NAME],
-      ] as const) {
-        const response = await fetch(`${Services.Blueprint.API}${endpoint}`, { headers });
-        if (!response.ok) continue;
-
-        for (const record of (await response.json()) as Array<{ id: string; name: string }>) {
-          if (record.name === name) {
-            await fetch(`${Services.Blueprint.API}${endpoint}/${record.id}`, {
-              method: 'DELETE',
-              headers,
-            });
-          }
-        }
+      try {
+        const token = await getBlueprintToken();
+        await deleteInjectTypeAndCatalogs(token, INJECT_TYPE_NAME);
+      } finally {
+        await releaseAdminCatalogLock();
       }
     });
 

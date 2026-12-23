@@ -51,10 +51,13 @@ for (const theme of BLUEPRINT_THEMES) {
       const buildCard = dashboardCard(page, 'BUILD');
       await expect(buildCard).toBeVisible();
       await expect(buildCard).toContainText('Design & Planning');
-      await expect(buildCard.getByRole('button', { name: 'Manage Events' })).toBeVisible();
+      // expect: the whole card is a link, so it can be opened in a new tab
+      await expect(buildCard).toHaveRole('link');
+      await expect(buildCard).toHaveAttribute('href', /\/build$/);
+      await expect(buildCard).not.toHaveClass(/disabled-card/);
+      await expect(buildCard.getByText('Manage Events')).toBeVisible();
 
-      // expect: The empty states are not shown to a user with something to do
-      await expect(dashboardCard(page, 'NO ACCESS')).toHaveCount(0);
+      // expect: The empty state is not shown to a user with something to do
       await expect(dashboardCard(page, 'NOT LOADED')).toHaveCount(0);
     });
     });

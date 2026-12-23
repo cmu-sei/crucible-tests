@@ -97,8 +97,8 @@ for (const theme of BLUEPRINT_THEMES) {
       await expect(buildCard).toBeVisible({ timeout: 30000 });
 
       // 2. Tab from the top of the page.
-      //    expect: the card is reached. The mission cards use tabindex="0", so they come in page
-      //    order, after the topbar's controls.
+      //    expect: the card is reached. The mission cards are links, so they come in page order,
+      //    after the topbar's controls.
       let reached = false;
       for (let step = 0; step < 40 && !reached; step++) {
         await page.keyboard.press('Tab');
@@ -106,25 +106,10 @@ for (const theme of BLUEPRINT_THEMES) {
       }
       expect(reached, 'Tab should reach the BUILD card').toBe(true);
 
-      // 3. Press Enter, then Space, on the focused card.
-      // Pending upstream: the dashboard's mission cards are `<div class="mission-card"
-      // role="button" tabindex="0">` with only a `(click)` binding, so neither Enter nor Space
-      // activates them (WCAG 2.1.1) — a keyboard user can focus BUILD but cannot open it. (The
-      // capability cards above them do handle Enter.) The listener below
-      // records any click the key presses synthesise; a native button dispatches that click
-      // before `keyboard.press` resolves, so no wait is needed. When the cards get a
-      // `(keydown.enter)`/`(keydown.space)` handler (or become real buttons), flip this to
-      // expect the press to navigate to /build.
-      await buildCard.evaluate((el) => {
-        (window as unknown as { cardClicks: number }).cardClicks = 0;
-        el.addEventListener('click', () => (window as unknown as { cardClicks: number }).cardClicks++);
-      });
+      // 3. Press Enter on the focused card.
+      //    expect: it opens its page, as any link does.
       await page.keyboard.press('Enter');
-      await page.keyboard.press('Space');
-      expect(
-        await page.evaluate(() => (window as unknown as { cardClicks: number }).cardClicks)
-      ).toBe(0);
-      await expect(page).not.toHaveURL(/\/build/);
+      await expect(page).toHaveURL(/\/build/);
     });
   });
 }

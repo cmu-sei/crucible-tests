@@ -77,8 +77,15 @@ for (const theme of BLUEPRINT_THEMES) {
         shortName: 'AOT',
       });
       teamLabel = `${team.shortName} - ${team.name}`;
-      const first = await createPlayerApplication(token, mselId, { name: appName.first });
-      const second = await createPlayerApplication(token, mselId, { name: appName.second });
+      // Different URLs: a team can't have two applications that show the same page.
+      const first = await createPlayerApplication(token, mselId, {
+        name: appName.first,
+        url: 'https://example.com/first',
+      });
+      const second = await createPlayerApplication(token, mselId, {
+        name: appName.second,
+        url: 'https://example.com/second',
+      });
       await assignPlayerApplicationToTeam(token, first.id, team.id, 1);
       await assignPlayerApplicationToTeam(token, second.id, team.id, 2);
     });

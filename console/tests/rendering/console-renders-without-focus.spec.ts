@@ -37,8 +37,8 @@ for (const theme of CONSOLE_THEMES) {
     }) => {
       // 1. Open the console route for the seeded VM record directly. Do not click
       //    or focus anything after this — the component must render on its own.
-      //    The record has no hypervisor behind it, so the console never connects;
-      //    that is fine, the test is about the component rendering.
+      //    The record has no hypervisor behind it, so the console ends on its error
+      //    screen; that is fine, the test is about the component rendering.
       await gotoConsole(page, `/vm/${seeded.vmId}/console`, theme);
 
       // 2. The console component renders without interaction. app-console is the
@@ -47,12 +47,12 @@ for (const theme of CONSOLE_THEMES) {
       await expect(page.locator('app-console')).toBeVisible({ timeout: 30000 });
 
       // 3. Real content rendered inside it: the options bar with its "Console
-      //    options" gear menu button, and the connecting overlay (the seeded record
-      //    has no hypervisor VM, so it never connects).
+      //    options" gear menu button, and the error screen (the seeded record has no
+      //    hypervisor VM, so VMware can't find it).
       const optionsBar = page.locator('app-options-bar, app-options-bar2').first();
       await expect(optionsBar).toBeVisible({ timeout: 30000 });
       await expect(optionsBar.getByRole('button', { name: 'Console options' })).toBeVisible();
-      await expect(page.locator('app-console').getByText(/Connecting/)).toBeVisible({ timeout: 30000 });
+      await expect(page.locator('app-console').getByRole('img', { name: 'Error' })).toBeVisible({ timeout: 30000 });
 
       // 4. The valid-VM console must not be showing the not-found page. That page
       //    is what a 403/404 on the VM lookup produces, so this also confirms the
