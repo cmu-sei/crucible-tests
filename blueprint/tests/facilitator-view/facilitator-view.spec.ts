@@ -571,9 +571,9 @@ for (const theme of BLUEPRINT_THEMES) {
       await expect(view.getByText('Automation is paused')).toBeVisible({ timeout: 30000 });
       await showEvents(page, seeded.withTasks, seeded.withoutTasks, seeded.moveTwo);
 
-      // expect: move 1 offers no Start, since it has nothing to start; move 2, with a manual task, still offers its Start
+      // expect: move 1 offers its Start, as a first move that isn't move 0 always does; so does move 2, with a manual task
       await expect(view.getByRole('button', { name: 'Start Move 2' })).toBeVisible();
-      await expect(view.getByRole('button', { name: 'Start Move 1' })).toHaveCount(0);
+      await expect(view.getByRole('button', { name: 'Start Move 1' })).toBeVisible();
 
       await view.getByRole('button', { name: 'Resume Automation' }).click();
 
@@ -587,6 +587,7 @@ for (const theme of BLUEPRINT_THEMES) {
         })
         .toEqual([1, 1]);
       await expect(view.getByText(/Now: Move 1 · Group 1/)).toBeVisible({ timeout: 15000 });
+      await expect(view.getByRole('button', { name: 'Start Move 1' })).toHaveCount(0);
       await expect(sectionRow(page, 'group', 'Group 0')).toContainText('Completed');
       await expect(sectionRow(page, 'group', 'Group 1')).toContainText(/Current/);
       expect(await latestRunStatus(token, mselId, taskIds[FIRST_TASK])).toBe('Succeeded');
