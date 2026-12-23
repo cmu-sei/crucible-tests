@@ -33,11 +33,7 @@ export async function authenticateKeycloakAdmin(
   await page.fill('input[name="password"]', password);
 
   // Submit login form
-  try {
-    await page.click('button:has-text("Sign In")', { timeout: 2000 });
-  } catch {
-    await page.click('input[type="submit"]');
-  }
+  await page.locator('button:has-text("Sign In"), input[type="submit"]').first().click();
 
   // Wait for admin console to load
   await page.waitForURL(/.*admin\/master\/console.*/, { timeout: 30000 });

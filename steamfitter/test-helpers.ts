@@ -27,11 +27,7 @@ async function handleKeycloakLogin(page: Page): Promise<void> {
   console.log('Keycloak login page detected during navigation, logging in...');
   await page.fill('input[name="username"]', 'admin');
   await page.fill('input[name="password"]', 'admin');
-  try {
-    await page.click('button:has-text("Sign In")', { timeout: 2000 });
-  } catch {
-    await page.click('input[type="submit"]');
-  }
+  await page.locator('button:has-text("Sign In"), input[type="submit"]').first().click();
   const appHost = new URL(Services.Steamfitter.UI).host;
   await page.waitForURL((navUrl) => navUrl.host === appHost, { timeout: 30000 });
   await page.waitForLoadState('domcontentloaded');

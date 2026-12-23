@@ -28,11 +28,7 @@ export async function navigateToAdminSection(page: Page, section?: string): Prom
     console.log('Keycloak login page detected during navigation, logging in...');
     await page.fill('input[name="username"]', 'admin');
     await page.fill('input[name="password"]', 'admin');
-    try {
-      await page.click('button:has-text("Sign In")', { timeout: 2000 });
-    } catch {
-      await page.click('input[type="submit"]');
-    }
+    await page.locator('button:has-text("Sign In"), input[type="submit"]').first().click();
     // Wait for redirect back to the app
     const appHost = new URL(Services.Cite.UI).host;
     await page.waitForURL((navUrl) => navUrl.host === appHost, { timeout: 30000 });
