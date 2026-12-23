@@ -10,6 +10,7 @@
 // Every test seeds its own MSEL with `usePlayer` on. Player applications cascade-delete with
 // the MSEL, so the MSEL delete in afterEach is the only cleanup they need.
 
+import { waitForDialogOpen } from '../../../shared-fixtures';
 import { test, expect, BLUEPRINT_THEMES, applyBlueprintTheme } from '../../fixtures';
 import type { Locator, Page } from '@playwright/test';
 import {
@@ -23,6 +24,10 @@ import {
   navigateToMselSection,
   tempBlueprintName,
 } from '../../test-helpers';
+
+// Pending upstream: with reduced motion, a dialog opened from a menu loses focus to the menu's
+// button. Remove this once Blueprint keeps focus in the dialog.
+test.use({ reducedMotion: 'no-preference' });
 
 /**
  * Open the MSEL's Player Apps section and expand its "Player Applications" panel. The panel
@@ -92,7 +97,7 @@ for (const theme of BLUEPRINT_THEMES) {
       await page.getByRole('menuitem', { name: 'New Player Application' }).click();
 
       const dialog = page.getByRole('dialog').filter({ hasText: 'Add a Player Application' });
-      await expect(dialog).toBeVisible();
+      await waitForDialogOpen(dialog);
       // expect: a new application defaults to embeddable, not loaded in the background
       await expect(dialog.getByRole('checkbox', { name: 'Embeddable' })).toBeChecked();
       await expect(dialog.getByRole('checkbox', { name: 'Load in Background' })).not.toBeChecked();
@@ -157,7 +162,7 @@ for (const theme of BLUEPRINT_THEMES) {
       // Edit
       await panel.getByRole('button', { name: `Edit ${app.name}` }).click();
       const dialog = page.getByRole('dialog').filter({ hasText: 'Edit Player Application' });
-      await expect(dialog).toBeVisible();
+      await waitForDialogOpen(dialog);
       // expect: the dialog opens on the application's current values
       const nameField = dialog.getByRole('textbox', { name: 'Name', exact: true });
       await expect(nameField).toHaveValue(app.name);

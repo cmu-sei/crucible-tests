@@ -4,6 +4,7 @@
 // spec: playerVm/playerVm-test-plan.md
 // seed: seed.spec.ts
 
+import { waitForDialogOpen } from '../../../shared-fixtures';
 import { test, expect, gotoPlayerVm, PLAYERVM_THEMES } from '../../fixtures';
 import { deleteViewMaps, seedView } from '../../vm-helpers';
 import { deleteFile, uploadViewFile } from '../../../player-helpers';
@@ -53,7 +54,7 @@ for (const theme of PLAYERVM_THEMES) {
       await expect(newMapButton).toBeVisible({ timeout: 30000 });
       await newMapButton.click();
       const dialog = page.getByRole('dialog', { name: 'New Map' });
-      await expect(dialog).toBeVisible();
+      await waitForDialogOpen(dialog);
 
       await dialog
         .getByRole('textbox', { name: 'Name' })

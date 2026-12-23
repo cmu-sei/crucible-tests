@@ -4,6 +4,7 @@
 // spec: gallery/gallery-test-plan.md
 // seed: seed.spec.ts
 
+import { waitForDialogOpen } from '../../../shared-fixtures';
 import {
   test,
   expect,
@@ -40,7 +41,7 @@ for (const theme of GALLERY_THEMES) {
 
       // expect: A collection creation dialog opens with form fields
       const dialog = page.getByRole('dialog');
-      await expect(dialog).toBeVisible();
+      await waitForDialogOpen(dialog);
 
       // 2. Enter a collection name and description
       // Register the name before saving so teardown covers a partial create.

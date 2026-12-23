@@ -12,6 +12,10 @@ import { getBlueprintToken, tempBlueprintName,
 } from '../../test-helpers';
 import { waitForDialogOpen } from '../../../shared-fixtures';
 
+// Pending upstream: with reduced motion, a dialog opened from a menu loses focus to the menu's
+// button. Remove this once Blueprint keeps focus in the dialog.
+test.use({ reducedMotion: 'no-preference' });
+
 for (const theme of BLUEPRINT_THEMES) {
     test.describe(`${theme} theme › Admin - Inject Types and Catalogs Management`, () => {
     // Serialize access to the shared admin Catalogs / Inject Types pages: they are not

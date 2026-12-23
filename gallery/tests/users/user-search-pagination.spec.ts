@@ -90,11 +90,20 @@ for (const theme of GALLERY_THEMES) {
       const seededRows = page.getByRole('row').filter({ hasText: namePrefix });
       const rangeLabel = page.locator('.mat-mdc-paginator-range-label');
 
-      // Baseline: read the unfiltered total off the paginator rather than counting
-      // rendered rows, which the default page size caps at 20.
-      await expect(rangeLabel).toContainText(/of \d+/);
-      const unfilteredTotal = Number((await rangeLabel.textContent())!.match(/of (\d+)/)![1]);
-      expect(unfilteredTotal).toBeGreaterThanOrEqual(SEEDED_USER_COUNT);
+      // Read totals off the paginator rather than counting rendered rows, which the
+      // default page size caps at 20. Compared with the API's count each time, because
+      // parallel tests add and delete users while this one runs.
+      const listsEveryUser = async () => {
+        const count = await galleryApi(async (ctx, token) => {
+          const res = await ctx.get(`${Services.Gallery.API}/api/users`, {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          if (!res.ok()) throw new Error(`Failed to list Gallery users: ${res.status()}`);
+          return ((await res.json()) as unknown[]).length;
+        });
+        return (await rangeLabel.textContent())?.trim().endsWith(`of ${count}`);
+      };
+      await expect.poll(listsEveryUser).toBe(true);
 
       // 1. Enter a search term in the Search field.
       //    The input filters on `keyup`, so fill() alone would not apply it.
@@ -130,10 +139,9 @@ for (const theme of GALLERY_THEMES) {
       // 2. Clear the search field via the Clear Search affordance
       await page.getByRole('button', { name: 'Clear Search' }).click();
 
-      // expect: All users are displayed again (the filter is lifted, so the total
-      // returns to the pre-filter count)
+      // expect: All users are displayed again
       await expect(searchField).toHaveValue('');
-      await expect(rangeLabel).toContainText(`of ${unfilteredTotal}`);
+      await expect.poll(listsEveryUser).toBe(true);
     });
   });
 }

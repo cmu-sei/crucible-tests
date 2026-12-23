@@ -6,7 +6,7 @@
 
 import { test, expect } from '../../fixtures';
 import { authenticateWithKeycloak, Services } from '../../../shared-fixtures';
-import { ALLOY_THEMES, applyAlloyTheme, createTestEventTemplate, deleteEventTemplateByName, findEventTemplateEditButton } from '../../test-helpers';
+import { ALLOY_THEMES, applyAlloyTheme, createTestEventTemplate, deleteEventTemplateByName, findEventTemplateEditButton, waitForDialogOpen } from '../../test-helpers';
 
 for (const theme of ALLOY_THEMES) {
   test.describe(`${theme} theme › Error Handling and Validation`, () => {
@@ -38,7 +38,7 @@ for (const theme of ALLOY_THEMES) {
 
       // expect: Form is displayed
       const editDialog = page.getByRole('dialog', { name: 'Edit Event Template' });
-      await expect(editDialog).toBeVisible();
+      await waitForDialogOpen(editDialog);
 
       // 2. The Duration Hours field is a spinbutton (number input)
       const durationField = editDialog.getByRole('spinbutton', { name: 'Duration Hours' });

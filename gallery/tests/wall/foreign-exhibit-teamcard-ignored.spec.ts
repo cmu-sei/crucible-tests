@@ -4,6 +4,7 @@
 // spec: gallery/gallery-test-plan.md
 // seed: seed.spec.ts
 
+import { recordHubInvocations } from '../../../shared-fixtures';
 import {
   test,
   expect,
@@ -216,9 +217,13 @@ for (const theme of GALLERY_THEMES) {
         });
       });
 
+      const hub = recordHubInvocations(page);
+
       // 1. Open B's Wall as a member of B's team. Only the local card is shown.
       await gotoExhibitSection(page, exhibitB.id, 'wall');
       await expect(wallCardTitles).toHaveText([localCardName]);
+      // The Wall can draw its cards before it has joined the hub, and misses events sent until then.
+      await expect.poll(() => hub.completed('Join')).toBe(true);
 
       // 2. CONTROL 1 — flip B's OWN TeamCard off and on again, while the user is STILL a
       //    member of B's team. Both transitions are observable, which proves

@@ -4,6 +4,7 @@
 // spec: blueprint/blueprint-test-plan.md
 
 import { Page, Locator } from '@playwright/test';
+import { waitForDialogOpen } from '../../../shared-fixtures';
 import { test, expect, selectMatSelectOption, BLUEPRINT_THEMES, applyBlueprintTheme } from '../../fixtures';
 import {
   getBlueprintToken,
@@ -18,6 +19,10 @@ import {
   type CreatedMsel,
   sharedChildName,
 } from '../../test-helpers';
+
+// Pending upstream: with reduced motion, a dialog opened from a menu loses focus to the menu's
+// button. Remove this once Blueprint keeps focus in the dialog.
+test.use({ reducedMotion: 'no-preference' });
 
 /**
  * The MSEL Data Fields section and its Add/Edit Data Field dialog.
@@ -43,7 +48,7 @@ async function openNewDataFieldDialog(page: Page): Promise<Locator> {
   await page.getByRole('button', { name: 'Add data Field' }).click();
   await page.getByRole('menuitem', { name: 'New Data Field' }).click();
   const dialog = page.getByRole('dialog', { name: 'Add a Data Field' });
-  await expect(dialog).toBeVisible({ timeout: 10000 });
+  await waitForDialogOpen(dialog);
   return dialog;
 }
 
@@ -63,7 +68,7 @@ async function openEditEventDialog(page: Page, eventText: string): Promise<Locat
   await eventRow.getByRole('button', { name: /Action List/i }).click();
   await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Edit Event' });
-  await expect(dialog).toBeVisible({ timeout: 10000 });
+  await waitForDialogOpen(dialog);
   return dialog;
 }
 
@@ -194,7 +199,7 @@ for (const theme of BLUEPRINT_THEMES) {
       // Edit: the dialog is retitled and prefilled from the row.
       await row.getByRole('button', { name: `Edit ${originalName}` }).click();
       const dialog = page.getByRole('dialog', { name: 'Edit Data Field' });
-      await expect(dialog).toBeVisible();
+      await waitForDialogOpen(dialog);
       const name = dialog.getByRole('textbox', { name: 'Name' });
       await expect(name).toHaveValue(originalName);
       await expect(dialog.getByRole('combobox', { name: 'Data Type' })).toContainText('String');

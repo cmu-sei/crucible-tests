@@ -74,11 +74,7 @@ export async function authenticateTopoMojoWithKeycloak(
   await page.waitForSelector('input[name="username"]', { timeout: 30000 });
   await page.fill('input[name="username"]', username);
   await page.fill('input[name="password"]', password);
-  try {
-    await page.click('button:has-text("Sign In")', { timeout: 2000 });
-  } catch {
-    await page.click('input[type="submit"]');
-  }
+  await page.locator('button:has-text("Sign In"), input[type="submit"]').first().click();
 
   // Wait for redirect back to TopoMojo
   const topomojoHost = new URL(Services.TopoMojo.UI).host;

@@ -13,6 +13,7 @@
 // templates in a finally block (purgeAllBlueprintTestData also sweeps leftover tempBlueprintName()
 // templates).
 
+import { waitForDialogOpen } from '../../../shared-fixtures';
 import { test, expect, BLUEPRINT_THEMES, applyBlueprintTheme } from '../../fixtures';
 import type { Locator, Page } from '@playwright/test';
 import {
@@ -79,7 +80,7 @@ for (const theme of BLUEPRINT_THEMES) {
         await gotoBlueprintAdminSection(page, SECTION);
         await page.getByRole('button', { name: 'Add a template Player Application' }).click();
         const createDialog = page.getByRole('dialog').filter({ hasText: 'Add a Player Application Template' });
-        await expect(createDialog).toBeVisible();
+        await waitForDialogOpen(createDialog);
         await createDialog.getByRole('textbox', { name: 'Name', exact: true }).fill(name);
         await createDialog.getByRole('textbox', { name: 'URL', exact: true }).fill(url);
         await createDialog.getByRole('textbox', { name: 'Icon URL' }).fill(icon);
@@ -148,6 +149,7 @@ for (const theme of BLUEPRINT_THEMES) {
         // 1. Edit: the dialog is prefilled, and the change is stored.
         await page.getByRole('button', { name: `Edit ${name}` }).click();
         const editDialog = page.getByRole('dialog').filter({ hasText: 'Edit Player Application Template' });
+        await waitForDialogOpen(editDialog);
         await expect(editDialog.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue(name);
         await editDialog.getByRole('textbox', { name: 'Name', exact: true }).fill(renamed);
         await editDialog.getByRole('button', { name: 'Save' }).click();

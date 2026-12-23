@@ -121,7 +121,12 @@ export default defineConfig({
       { name: 'chromium', use: { ...devices['Desktop Chrome'], acceptDownloads: true } },
       { name: 'firefox', use: { ...devices['Desktop Firefox'], acceptDownloads: true } },
       // WebKit is the engine behind Safari; Playwright's build is the closest stand-in on Linux.
-      { name: 'webkit', use: { ...devices['Desktop Safari'], acceptDownloads: true } },
+      // Reduced motion makes Material open dialogs without an animation. Otherwise it moves focus when
+      // the animation ends, and on WebKit text typed before then is lost (see waitForDialogOpen).
+      {
+        name: 'webkit',
+        use: { ...devices['Desktop Safari'], acceptDownloads: true, reducedMotion: 'reduce' as const },
+      },
     ];
     const validNames = ALL_PROJECTS.map(p => p.name);
     for (const name of BROWSERS) {

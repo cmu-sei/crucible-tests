@@ -1,0 +1,65 @@
+# Copyright 2026 Carnegie Mellon University. All Rights Reserved.
+# Released under a MIT (SEI)-style license. See LICENSE.md in the project root for license information.
+
+# The full suite on WebKit, Safari's engine. Its own workflow, not a job in e2e.yml, because
+# that one's PR comments and regression issues are about the Chromium results.
+name: E2E WebKit
+
+on:
+  schedule:
+    # Two hours after the weekly Chromium run, so the two don't compete for runners.
+    - cron: '0 8 * * 1'
+  workflow_dispatch:
+    inputs:
+      apps:
+        description: 'Comma-separated app list (empty = all)'
+        required: false
+        type: string
+        default: ''
+
+# Nothing by default; each job grants what it needs.
+permissions: {}
+
+jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+
+      - name: Plan CI runs
+        id: plan
+        env:
+          APPS_INPUT: ${{ inputs.apps }}
+        run: node --no-warnings scripts/plan-ci-runs.mjs --full --apps "$APPS_INPUT"
+
+  e2e:
+    name: E2E WebKit
+    needs: plan
+    # A called workflow gets at most what its calling job grants.
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    uses: ./.github/workflows/e2e-app.yml
+    with:
+      app: ${{ matrix.app }}
+      specs: ${{ matrix.specs }}
+      full: true
+      browser: webkit
+    secrets:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_PASSWORD: ${{ secrets.DOCKERHUB_PASSWORD }}

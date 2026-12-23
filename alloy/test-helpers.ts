@@ -2,7 +2,9 @@
 // Released under a MIT (SEI)-style license. See LICENSE.md in the project root for license information.
 
 import { Locator, Page, expect } from '@playwright/test';
-import { Services } from '../shared-fixtures';
+import { Services, waitForDialogOpen } from '../shared-fixtures';
+
+export { waitForDialogOpen };
 
 /**
  * Themes every Alloy functional spec is parameterized over. Each spec runs once
@@ -160,14 +162,6 @@ async function ensureOnAdminPage(page: Page): Promise<void> {
 
   await expect(adminHeading).toBeVisible({ timeout: 30000 });
   await expect(eventTemplatesTable).toBeVisible({ timeout: 30000 });
-}
-
-/**
- * Wait for a Material dialog to finish opening before typing into it.
- */
-export async function waitForDialogOpen(dialog: Locator): Promise<void> {
-  await expect(dialog).toBeVisible();
-  await expect(dialog.locator(':focus')).toHaveCount(1);
 }
 
 export async function fillFieldAndVerify(field: Locator, value: string): Promise<void> {

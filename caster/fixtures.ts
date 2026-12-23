@@ -11,6 +11,7 @@ import {
   waitForFirstVisible,
   ensureAuthenticatedShell,
   requirePrecondition,
+  waitForDialogOpen,
 } from '../shared-fixtures';
 import { authStatePath } from '../auth-paths';
 import { freshAuthStatePath, freshSavedAccessToken } from '../auth-state';
@@ -565,6 +566,18 @@ export const test = base.extend<CasterFixtures>({
   },
 });
 
+/** Click `button` until `dialog` appears, then wait for the dialog to finish opening. */
+async function clickUntilDialogOpens(button: Locator, dialog: Locator): Promise<void> {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    // Not again once the dialog is up: its backdrop covers the button.
+    if (!(await dialog.isVisible())) await button.click();
+    const appeared = await dialog.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false);
+    if (appeared) break;
+    // The tooltip may have intercepted the click.
+  }
+  await waitForDialogOpen(dialog);
+}
+
 /**
  * Click the Add New Role button and wait for the dialog to open.
  * The MatTooltip overlay can intercept the first click, so retry if needed.
@@ -574,18 +587,7 @@ export async function clickAddRoleButton(page: Page): Promise<void> {
   const addButton = permHeader.getByRole('button').first();
   const dialog = page.getByRole('dialog');
 
-  for (let attempt = 0; attempt < 3; attempt++) {
-    await addButton.click();
-    try {
-      await dialog.waitFor({ state: 'visible', timeout: 3000 });
-      return;
-    } catch {
-      // dialog didn't open — tooltip may have intercepted the click
-    }
-  }
-  // Final attempt — let it throw with a clear timeout
-  await addButton.click();
-  await dialog.waitFor({ state: 'visible', timeout: 5000 });
+  await clickUntilDialogOpens(addButton, dialog);
 }
 
 /**
@@ -604,18 +606,7 @@ export async function openAddUserDialog(page: Page): Promise<Locator> {
   const addButton = page.getByRole('button', { name: 'Add User', exact: true });
   const dialog = page.getByRole('dialog', { name: 'Add User' });
 
-  for (let attempt = 0; attempt < 3; attempt++) {
-    await addButton.click();
-    try {
-      await dialog.waitFor({ state: 'visible', timeout: 3000 });
-      return dialog;
-    } catch {
-      // dialog didn't open — tooltip may have intercepted the click
-    }
-  }
-  // Final attempt — let it throw with a clear timeout
-  await addButton.click();
-  await dialog.waitFor({ state: 'visible', timeout: 5000 });
+  await clickUntilDialogOpens(addButton, dialog);
   return dialog;
 }
 
@@ -648,18 +639,7 @@ export async function openCreateGroupDialog(page: Page): Promise<Locator> {
   const addButton = page.getByRole('table').getByRole('button').first();
   const dialog = page.getByRole('dialog', { name: 'Add Group' });
 
-  for (let attempt = 0; attempt < 3; attempt++) {
-    await addButton.click();
-    try {
-      await dialog.waitFor({ state: 'visible', timeout: 3000 });
-      return dialog;
-    } catch {
-      // dialog didn't open — tooltip may have intercepted the click
-    }
-  }
-  // Final attempt — let it throw with a clear timeout
-  await addButton.click();
-  await dialog.waitFor({ state: 'visible', timeout: 5000 });
+  await clickUntilDialogOpens(addButton, dialog);
   return dialog;
 }
 

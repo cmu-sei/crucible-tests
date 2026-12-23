@@ -182,6 +182,7 @@ End-to-end tests run automatically in GitHub Actions on pull requests, pushes to
 - **Pull requests to main** — only specs affected by changed files
 - **Pushes to main** — only specs affected by the pushed commits
 - **Weekly schedule** (Mondays at 06:00 UTC) — the full suite for all apps
+- **Weekly WebKit run** (Mondays at 08:00 UTC, or a manual dispatch of the `E2E WebKit` workflow) — the full suite for all apps on WebKit, Safari's engine, with reduced motion on (a few specs turn it off), so it mostly doesn't cover dialog animations. It reports in its job summaries only: it never blocks a PR or opens issues. It shares `ci/known-failures.json` with Chromium, so remove an entry only when it passes on Chromium too. Every other run uses Chromium
 - **Manual dispatch** — the full suite, optionally filtered to specific apps. A dispatch on `main` also opens, updates and closes regression issues, the same as the weekly run; a dispatch from any other branch reports in its job summary only
 
 The planner analyzes the git diff to determine which specs need to run. A change to shared code (fixtures, helpers, or configuration) triggers tests for every app that imports it. When no specs are affected (e.g., a docs-only PR), the workflow completes successfully without running any tests.
