@@ -289,6 +289,7 @@ export async function deleteEventTemplatesByPattern(page: Page, searchTerm: stri
         break;
       }
 
+      const title = (await editButton.getAttribute('title')) ?? '';
       await editButton.click();
 
       const editDialog = page.getByRole('dialog', { name: 'Edit Event Template' });
@@ -310,6 +311,8 @@ export async function deleteEventTemplatesByPattern(page: Page, searchTerm: stri
       await confirmTemplateDelete(page, confirmDialog);
 
       await editDialog.waitFor({ state: 'hidden', timeout: 10000 }).catch(() => {});
+      // Wait for the row to go too, so the next pass can't pick it again.
+      await expect(page.getByRole('button', { name: title, exact: true })).toHaveCount(0, { timeout: 10000 });
 
       deletedCount++;
     }

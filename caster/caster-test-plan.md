@@ -1492,15 +1492,12 @@ Search matches it. There is no separate status dropdown.
 **File:** `tests/error-handling/network-error-handling.spec.ts`
 
 **Steps:**
-  1. Disconnect from network while on application page
-    - expect: Network connection is lost
-  2. Attempt to perform an action (e.g., create workspace)
-    - expect: Application detects network error
-    - expect: An appropriate error message is displayed (e.g., 'Network error, please check connection')
-    - expect: Action fails gracefully without crashing
-  3. Restore network connection
-    - expect: Application resumes normal operation
-    - expect: User can retry the action
+  1. Fill in the Add Project dialog and lose the connection for the create request
+  2. Click 'Save'
+    - expect: The request fails and an 'API Error' message is displayed
+    - expect: No project opens and the application stays usable
+  3. Restore the connection, close the message and create the project again
+    - expect: The project is created and opens
 
 #### 15.3. Required Field Validation
 
