@@ -125,7 +125,7 @@ export default defineConfig({
       // the animation ends, and on WebKit text typed before then is lost (see waitForDialogOpen).
       {
         name: 'webkit',
-        use: { ...devices['Desktop Safari'], acceptDownloads: true, contextOptions: { reducedMotion: 'reduce' } },
+        use: { ...devices['Desktop Safari'], acceptDownloads: true, contextOptions: { reducedMotion: 'reduce' as const } },
       },
     ];
     const validNames = ALL_PROJECTS.map(p => p.name);
