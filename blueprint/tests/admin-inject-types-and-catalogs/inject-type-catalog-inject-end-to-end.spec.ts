@@ -9,6 +9,7 @@ import { getBlueprintToken, tempBlueprintName,
   acquireAdminCatalogLock,
   releaseAdminCatalogLock,
 } from '../../test-helpers';
+import { waitForDialogOpen } from '../../../shared-fixtures';
 
 for (const theme of BLUEPRINT_THEMES) {
     test.describe(`${theme} theme › Admin - Inject Types and Catalogs Management`, () => {
@@ -212,6 +213,7 @@ for (const theme of BLUEPRINT_THEMES) {
         'input[formControlName="name"], input[placeholder*="Name"]'
       ).first();
       await expect(injectTypeNameField).toBeVisible({ timeout: 5000 });
+      await waitForDialogOpen(page.getByRole('dialog'));
       await injectTypeNameField.fill(INJECT_TYPE_NAME);
 
       const injectTypeDescField = page.locator(
@@ -240,6 +242,7 @@ for (const theme of BLUEPRINT_THEMES) {
 
       const catalogNameField = page.locator('input[placeholder*="Name"]').first();
       await expect(catalogNameField).toBeVisible({ timeout: 5000 });
+      await waitForDialogOpen(page.getByRole('dialog'));
       await catalogNameField.fill(CATALOG_NAME);
 
       const catalogDescField = page.locator(
@@ -293,6 +296,7 @@ for (const theme of BLUEPRINT_THEMES) {
       // 9. Fill in the required fields
       const injectNameInput = page.locator('input[title="The Name of the Inject"]').first();
       await expect(injectNameInput).toBeVisible({ timeout: 5000 });
+      await waitForDialogOpen(page.getByRole('dialog'));
       await injectNameInput.fill(INJECT_NAME);
 
       const injectDescInput = page.locator('input[title="The Description of the Inject"]').first();

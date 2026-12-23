@@ -292,13 +292,20 @@ for (const theme of CASTER_THEMES) {
       const styling = await page.evaluate(() => {
         const container = document.querySelector('mat-dialog-container')!;
         const content = container.querySelector('.mat-mdc-dialog-content')!;
-        const rootStyle = getComputedStyle(document.documentElement);
         const contentStyle = getComputedStyle(content);
+        // The theme's body font token — the dialog must match it rather than declaring its
+        // own family. Read back from an element, so the browser writes both the same way. A
+        // missing or invalid token leaves the parent's monospace, which matches nothing here.
+        const parent = document.createElement('div');
+        parent.style.fontFamily = 'monospace';
+        const probe = parent.appendChild(document.createElement('span'));
+        probe.style.fontFamily = 'var(--mat-sys-body-medium-font)';
+        document.body.append(parent);
+        const themeFont = getComputedStyle(probe).fontFamily;
+        parent.remove();
         return {
           dialogFont: getComputedStyle(container).fontFamily,
-          // The theme's body font token — the dialog must match it rather than
-          // declaring its own family.
-          themeFont: rootStyle.getPropertyValue('--mat-sys-body-medium-font').trim(),
+          themeFont,
           // Padding comes from the Material wrapper (§5), so it is non-zero without
           // any per-dialog rule.
           contentPaddingLeft: contentStyle.paddingLeft,

@@ -13,31 +13,38 @@ for (const theme of CASTER_THEMES) {
 
       await expect(page.getByText('My Projects')).toBeVisible();
 
-      // Simulate network disconnection by blocking API calls
-      await context.route('**/api/**', (route) => route.abort());
+      const fillProject = async () => {
+        await page.locator('button[mattooltip="Add New Project"]').click();
+        const dialog = page.getByRole('dialog', { name: 'Add Project' });
+        await dialog.getByRole('textbox', { name: 'Name' }).fill('Network Test');
+        return dialog.getByRole('button', { name: 'Save' });
+      };
 
-      await page.locator('button[mattooltip="Add New Project"]').click();
-      const dialog = page.getByRole('dialog', { name: 'Add Project' });
-      if (await dialog.isVisible({ timeout: 5000 }).catch(() => false)) {
-        await page.getByRole('textbox', { name: 'Name' }).fill('Network Test');
-        await page.getByRole('button', { name: 'Save' }).click();
-      }
+      // 1-2. Create a project and drop its request, as a lost connection would. Only that
+      // request, so the error below can't be another call's.
+      const save = await fillProject();
+      await context.route('**/api/projects', (route) =>
+        route.request().method() === 'POST' ? route.abort() : route.fallback()
+      );
+      const failed = page.waitForEvent(
+        'requestfailed',
+        (r) => r.method() === 'POST' && r.url().endsWith('/api/projects')
+      );
+      await save.click();
+      await failed;
 
-      // Restore network — the Angular app may retry the blocked POST and actually
-      // create the project.  Wait briefly for a successful 201 so we can register
-      // it for cleanup.  If no such response arrives the project was never created.
-      await context.unrouteAll();
+      // expect: Caster reports the error and stays on its home page
+      const error = page.getByText('API Error', { exact: true });
+      await expect(error).toBeVisible();
+      await expect(page).not.toHaveURL(/\/projects\//);
 
-      try {
-        const resp = await page.waitForResponse(
-          (r) => r.url().includes('/api/projects') && r.request().method() === 'POST' && r.status() === 201,
-          { timeout: 5000 },
-        );
-        await resp.json();
-      } catch {
-        // No project was created — nothing to clean up
-      }
+      // 3. Restore the network and try again
+      await context.unroute('**/api/projects');
+      await page.keyboard.press('Escape');
+      await expect(error).toHaveCount(0);
+      await (await fillProject()).click();
 
+      // expect: the project is created and opens
       cleanupCasterProject(await expectCasterProjectOpen(page, 'Network Test'));
     });
   });

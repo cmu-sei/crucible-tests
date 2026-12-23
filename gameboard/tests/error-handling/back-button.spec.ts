@@ -20,14 +20,20 @@ test.describe('Error Handling', () => {
 
     // Navigate through routes that don't require admin permissions — /home
     // and /support are public, so goBack isn't fighting guard redirects.
+    // Wait for each page to finish loading: leaving one while the app is still
+    // redirecting (/support goes to /support/tickets) changes the history.
+    const topNav = page.locator('a:has-text("Log out"), button:has-text("Log out")').first();
     await page.goto(Services.Gameboard.UI + '/home', { waitUntil: 'domcontentloaded' });
     await expect(page).toHaveURL(/\/home/);
+    await expect(topNav).toBeVisible();
 
     await page.goto(Services.Gameboard.UI + '/support', { waitUntil: 'domcontentloaded' });
-    await expect(page).toHaveURL(/\/support/);
+    await expect(page).toHaveURL(/\/support\/tickets/);
+    await expect(topNav).toBeVisible();
 
     await page.goto(Services.Gameboard.UI + '/user/profile', { waitUntil: 'domcontentloaded' });
     await expect(page).toHaveURL(/\/user\/profile/);
+    await expect(topNav).toBeVisible();
 
     // Click browser back — should return to previous page without errors.
     await page.goBack();
@@ -37,6 +43,6 @@ test.describe('Error Handling', () => {
     await expect(page).toHaveURL(/\/home/, { timeout: 10000 });
 
     // Top nav chrome remains intact after back navigation.
-    await expect(page.locator('a:has-text("Log out"), button:has-text("Log out")').first()).toBeVisible();
+    await expect(topNav).toBeVisible();
   });
 });

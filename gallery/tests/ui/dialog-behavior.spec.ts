@@ -4,6 +4,7 @@
 // spec: gallery/gallery-test-plan.md
 // seed: seed.spec.ts
 
+import { waitForDialogOpen } from '../../../shared-fixtures';
 import { test, expect, gotoGalleryAdmin, apiDeleteCollectionByName, GALLERY_THEMES, setGalleryTheme } from '../../fixtures';
 
 for (const theme of GALLERY_THEMES) {
@@ -48,7 +49,7 @@ for (const theme of GALLERY_THEMES) {
       // 4. Open a dialog, make changes, click 'Save'
       await page.getByRole('button', { name: 'Add Collection' }).click();
       const dialog2 = page.getByRole('dialog');
-      await expect(dialog2).toBeVisible();
+      await waitForDialogOpen(dialog2);
 
       const dialogCollectionName = `Dialog Test ${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
       createdNames.push(dialogCollectionName);

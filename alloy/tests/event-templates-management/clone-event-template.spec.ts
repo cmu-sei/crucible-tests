@@ -5,7 +5,7 @@
 
 import { test, expect } from '../../fixtures';
 import { authenticateWithKeycloak, Services } from '../../../shared-fixtures';
-import { ALLOY_THEMES, applyAlloyTheme, createTestEventTemplate, deleteEventTemplateByName, deleteEventTemplatesByPattern, findEventTemplateEditButton } from '../../test-helpers';
+import { ALLOY_THEMES, applyAlloyTheme, createTestEventTemplate, deleteEventTemplatesByPattern, findEventTemplateEditButton } from '../../test-helpers';
 
 for (const theme of ALLOY_THEMES) {
   test.describe(`${theme} theme › Event Templates Management`, () => {
@@ -14,14 +14,13 @@ for (const theme of ALLOY_THEMES) {
     test.beforeEach(async ({ page }) => {
       await authenticateWithKeycloak(page, Services.Alloy.UI);
       await applyAlloyTheme(page, theme);
-      templateName = `Clone Source ${Date.now()}`;
+      templateName = `Clone Source ${test.info().parallelIndex}-${Date.now()}`;
       await createTestEventTemplate(page, templateName);
     });
 
     test.afterEach(async ({ page }) => {
-      await deleteEventTemplateByName(page, templateName);
-      await deleteEventTemplatesByPattern(page, 'clone');
-      await deleteEventTemplatesByPattern(page, 'Clone Source');
+      // Removes the source template and its clone, whose name starts with the source's.
+      await deleteEventTemplatesByPattern(page, templateName);
     });
 
     test('Clone Event Template', async ({ page }) => {

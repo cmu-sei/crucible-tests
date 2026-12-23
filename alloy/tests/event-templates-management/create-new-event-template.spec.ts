@@ -6,7 +6,7 @@
 
 import { test, expect } from '../../fixtures';
 import { authenticateWithKeycloak, Services } from '../../../shared-fixtures';
-import { ALLOY_THEMES, applyAlloyTheme, deleteEventTemplateByName, deleteEventTemplatesByPattern, fillFieldAndVerify } from '../../test-helpers';
+import { ALLOY_THEMES, applyAlloyTheme, deleteEventTemplateByName, fillFieldAndVerify } from '../../test-helpers';
 
 for (const theme of ALLOY_THEMES) {
   test.describe(`${theme} theme › Event Templates Management`, () => {
@@ -19,9 +19,6 @@ for (const theme of ALLOY_THEMES) {
         await deleteEventTemplateByName(page, createdTemplateName);
         createdTemplateName = null;
       }
-
-      // Also clean up any templates matching the pattern (in case of test failure before rename)
-      await deleteEventTemplatesByPattern(page, 'Test Exercise Template');
     });
 
     test('Create New Event Template', async ({ page }) => {
