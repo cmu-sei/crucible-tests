@@ -726,14 +726,24 @@ export const base = playwrightBase.extend<{}, { browser: Browser }>({
 });
 
 /**
- * Fill a dialog's text fields until `save` is enabled. A dialog that uses `ngModel` writes its
- * starting values a moment after its fields appear, which clears text filled in before then.
+ * Wait for a Material dialog to finish opening, not just to become visible.
+ *
+ * When its open animation ends, Material moves focus into the dialog: to the
+ * cdkFocusInitial Save button, or, because Save starts disabled on a pristine form,
+ * to the dialog container itself. A fill() that starts before then loses focus
+ * partway through, and in Firefox and WebKit the text never reaches the field, which leaves
+ * Save disabled. Once focus is inside the dialog, that move has already happened.
+ * @param dialog - The dialog, or the mat-dialog-container that holds it
+ * @param timeout - How long to wait for each of visibility and focus
  */
-export async function fillUntilEnabled(save: Locator, fields: [field: Locator, value: string][]): Promise<void> {
-  await baseExpect(async () => {
-    for (const [field, value] of fields) await field.fill(value, { timeout: 5000 });
-    await baseExpect(save).toBeEnabled({ timeout: 1000 });
-  }).toPass({ timeout: 15000 });
+export async function waitForDialogOpen(dialog: Locator, timeout: number = 5000): Promise<void> {
+  await baseExpect(dialog).toBeVisible({ timeout });
+  await baseExpect
+    .poll(
+      () => dialog.evaluate(el => (el.closest('mat-dialog-container') ?? el).contains(document.activeElement)),
+      { timeout },
+    )
+    .toBe(true);
 }
 
 /**
