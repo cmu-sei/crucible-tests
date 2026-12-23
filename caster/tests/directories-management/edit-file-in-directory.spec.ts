@@ -36,7 +36,7 @@ for (const theme of CASTER_THEMES) {
       await expect(page.getByRole('button', { name: 'Save Changes' })).toBeDisabled();
 
       // 2. Start editing and add a line
-      await page.getByRole('button', { name: 'Edit this file' }).click();
+      await page.getByRole('button', { name: 'Edit this file', exact: true }).click();
       await expect(page.getByRole('button', { name: 'Finish editing' })).toBeVisible();
       // Monaco's own input is invisible; clicking its rendered lines focuses it.
       await page.locator('.monaco-editor .view-lines').click();
@@ -69,7 +69,7 @@ for (const theme of CASTER_THEMES) {
 
       // 4. Stop editing
       await page.getByRole('button', { name: 'Finish editing' }).click();
-      await expect(page.getByRole('button', { name: 'Edit this file' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Edit this file', exact: true })).toBeVisible();
     });
   });
 }
