@@ -12,7 +12,8 @@ import {
   tempBlueprintName,
 } from '../../test-helpers';
 
-// With reduced motion, a dialog opened from a menu loses focus to the menu's button.
+// Pending upstream: with reduced motion, a dialog opened from a menu loses focus to the menu's
+// button. Remove this once Blueprint keeps focus in the dialog.
 test.use({ reducedMotion: 'no-preference' });
 
 /**
@@ -34,7 +35,7 @@ test.use({ reducedMotion: 'no-preference' });
  *    `.cdk-overlay-pane` count 2, `.mat-mdc-menu-panel` count 1, and `document.activeElement`
  *    was the *menu trigger button* — outside the dialog. Tabbing then walked background
  *    content (table sort headers "Short Name" / "Name" / "Email", then the menu's own items).
- *    Once the menu panel detaches, focus is on `mat-dialog-container` and stays inside it.
+ *    With animations on, once the menu panel detaches, focus is on `mat-dialog-container` and stays inside it.
  *    So this spec waits for the menu overlay to detach before measuring focus. Asserting
  *    without that wait would report a focus-trap bug that does not exist.
  *

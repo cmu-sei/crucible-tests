@@ -20,7 +20,8 @@ import {
   sharedChildName,
 } from '../../test-helpers';
 
-// With reduced motion, a dialog opened from a menu loses focus to the menu's button.
+// Pending upstream: with reduced motion, a dialog opened from a menu loses focus to the menu's
+// button. Remove this once Blueprint keeps focus in the dialog.
 test.use({ reducedMotion: 'no-preference' });
 
 /**
